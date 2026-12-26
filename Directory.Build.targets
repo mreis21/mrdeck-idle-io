@@ -1,0 +1,9 @@
+<Project>
+  <!-- Referências do WPF e do WinForms direto dos arquivos do programa (o pacote de referência só existe no nuget) -->
+  <ItemGroup>
+    <FrameworkReference Remove="Microsoft.WindowsDesktop.App;Microsoft.WindowsDesktop.App.WPF;Microsoft.WindowsDesktop.App.WindowsForms" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(UseWPF)'=='true'">
+    <Reference Include="$(BK_LIBS)/PresentationCore.dll;$(BK_LIBS)/PresentationFramework.dll;$(BK_LIBS)/WindowsBase.dll;$(BK_LIBS)/System.Xaml.dll;$(BK_LIBS)/UIAutomationProvider.dll;$(BK_LIBS)/UIAutomationTypes.dll;$(BK_LIBS)/ReachFramework.dll;$(BK_LIBS)/System.Windows.Forms.dll;$(BK_LIBS)/System.Windows.Forms.Primitives.dll;$(BK_LIBS)/System.Drawing.Common.dll;$(BK_LIBS)/System.Private.Windows.Core.dll;$(BK_LIBS)/Microsoft.Win32.SystemEvents.dll" />
+  </ItemGroup>
+</Project>
