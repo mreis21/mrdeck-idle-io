@@ -2,7 +2,7 @@
 
 **Programa de Windows para jogar o [pokeidle.io](https://pokeidle.io) com várias contas**, com análise de mercado, compra e venda automáticas e um auxiliar de PvP. É gratuito e de código aberto.
 
-## [⬇ Baixar a versão mais recente](https://github.com/mreis21/mrdeck-idle-io/releases/latest)
+## [⬇ Baixar o instalador (versão 2.4.0, 52 MB)](https://github.com/mreis21/mrdeck-idle-io/raw/instalador/MRdeck-Idle-IO-Instalador-2.4.0.exe)
 
 > **Projeto não oficial.** O MRdeck não tem ligação com o pokeidle.io, o IdleHub, a Twitch, a Kick, a Nintendo ou a The Pokémon Company. As marcas são dos respectivos donos. Use por sua conta e risco e siga as regras do jogo.
 
@@ -10,7 +10,7 @@ O MRdeck é uma versão modificada do **[BookIdle](https://github.com/PatrickKen
 
 ## Instalar
 
-1. Em [Releases](https://github.com/mreis21/mrdeck-idle-io/releases/latest), baixe o arquivo `MRdeck-Idle-IO-Instalador-….exe`.
+1. [Baixe o instalador](https://github.com/mreis21/mrdeck-idle-io/raw/instalador/MRdeck-Idle-IO-Instalador-2.4.0.exe).
 2. Abra o arquivo. A instalação é só para o seu usuário e não pede administrador.
 3. O Windows pode mostrar **"O Windows protegeu seu PC"**, porque o instalador não tem assinatura digital paga. Clique em **Mais informações** e em **Executar assim mesmo**.
 
@@ -42,7 +42,7 @@ Precisa de Windows 10 ou 11 de 64 bits, com o [WebView2](https://developer.micro
 ## Privacidade
 
 - Não existe servidor do MRdeck. Tudo fica no seu PC, na pasta `%LOCALAPPDATA%\BookIdleData`. Nenhuma senha é enviada para ninguém do projeto.
-- O programa fala com: `pokeidle.io` (o jogo), `idlehub.io` (voto), `twitch.tv` e `kick.com` (só se você conectar), `github.com` (para ver se há versão nova) e `livepix.gg` (só se você clicar em apoiar o BookIdle).
+- O programa fala com: `pokeidle.io` (o jogo), `idlehub.io` (voto), `twitch.tv` e `kick.com` (só se você conectar), `githubusercontent.com` (para ver se há versão nova) e `livepix.gg` (só se você clicar em apoiar o BookIdle).
 - O cofre de senhas é opcional e fica criptografado no seu PC.
 
 ## Uso responsável

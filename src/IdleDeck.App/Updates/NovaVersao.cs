@@ -10,7 +10,7 @@ namespace IdleDeck.App.Updates;
 public sealed record NovaVersao(Version Numero, string Novidades, string Pagina)
 {
     public const string Repositorio = "https://github.com/mreis21/mrdeck-idle-io";
-    private const string Api = "https://api.github.com/repos/mreis21/mrdeck-idle-io/releases/latest";
+    private const string Api = "https://raw.githubusercontent.com/mreis21/mrdeck-idle-io/main/versao.json";
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(20) };
 
     /// <summary>A versão publicada, se for mais nova que <paramref name="atual"/>; senão null.</summary>
@@ -18,7 +18,6 @@ public sealed record NovaVersao(Version Numero, string Novidades, string Pagina)
     {
         using var pedido = new HttpRequestMessage(HttpMethod.Get, Api);
         pedido.Headers.UserAgent.ParseAdd("MRdeck-Idle-IO");
-        pedido.Headers.Accept.ParseAdd("application/vnd.github+json");
         using var resposta = await Http.SendAsync(pedido);
         if (resposta.StatusCode == System.Net.HttpStatusCode.NotFound) return null; // ainda não há versão publicada
         resposta.EnsureSuccessStatusCode();
