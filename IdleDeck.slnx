@@ -1,6 +1,0 @@
-<Solution>
-  <Folder Name="/src/">
-    <Project Path="src/IdleDeck.App/IdleDeck.App.csproj" />
-    <Project Path="src/IdleDeck.Core/IdleDeck.Core.csproj" />
-  </Folder>
-</Solution>

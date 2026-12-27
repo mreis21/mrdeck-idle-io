@@ -1,4 +1,5 @@
 // Lê a ficha que o próprio jogo copia como texto (ou o que sobrar dela depois de colada em outro lugar).
+// O jogo escreve em português, inglês ou espanhol; os números vêm sempre no mesmo formato (2,263).
 // O refino não vem escrito em toda ficha: quando falta, sai da conta do jogo feita ao contrário, a partir do stat atual.
 const STATS = ['hp', 'atk', 'def', 'spAtk', 'spDef', 'speed'];
 const EXP = [0.95, 0.8, 0.8, 0.8, 0.8, 0.95];
@@ -12,23 +13,26 @@ function lerFicha(texto) {
   const t = String(texto ?? '').replace(/\r/g, '').replace(/\*\*|`/g, '').slice(0, 20000);
   const pega = (re) => re.exec(t)?.[1]?.trim();
   const f = { especie: null, nome: null, nivel: null, nota: null, potencia: null, qualidade: null, shiny: null, tmElemental: false, tmAoe: false, ivs: null, refino: 0, confere: null };
-  const esp = /esp[ée]cie:?\s*\|?\s*([^\n(#|]+?)?\s*\(?#(\d+)\)?/i.exec(t) ?? /^#*\s*(\S[^\n]*?)\s*[—–-]\s*ficha do pok/im.exec(t);
+  const esp = /^\W*(?:esp[ée]cie|species|especie):?\s*\|?\s*([^\n(#|]+?)?\s*\(?#(\d+)\)?/im.exec(t) ?? /esp[ée]cie:?\s*\|?\s*([^\n(#|]+?)?\s*\(?#(\d+)\)?/i.exec(t) ?? /^#*\s*(\S[^\n]*?)\s*[—–-]\s*(?:ficha d[oe] pok|pok[eé]idle sheet)/im.exec(t);
   if (esp) { f.nome = esp[1]?.trim() || null; f.especie = Number(esp[2]) || null; }
-  f.nivel = inteiro(pega(/^\W*n[íi]vel:?\s*\|?\s*(\d[\d.,]*)/im) ?? pega(/n[íi]vel\s+(\d[\d.,]*\d|\d)/i));
-  f.potencia = Number(pega(/^\W*pot[êe]ncia:?\s*\|?\s*P?\s*([1-5])\b/im)) || null;
-  f.qualidade = decimal(pega(/^\W*qualidade:?\s*\|?\s*(\d+(?:[.,]\d+)?)/im));
-  f.nota = decimal(pega(/^\W*nota[^:\n]*:\s*\|?\s*(\d+(?:[.,]\d+)?)/im));
-  const sn = (v) => (v === undefined ? null : !/^(n[ãa]o|nenhum|sem|–|-|no\b)/i.test(v));
+  f.nivel = inteiro(pega(/^\W*(?:n[íi]vel|level):?\s*\|?\s*(\d[\d.,]*)/im) ?? pega(/(?:n[íi]vel|level)\s+(\d[\d.,]*\d|\d)/i));
+  f.potencia = Number(pega(/^\W*(?:pot[êe]ncia|potency):?\s*\|?\s*P?\s*([1-5])\b/im)) || null;
+  f.qualidade = decimal(pega(/^\W*(?:qualidade|quality|calidad):?\s*\|?\s*(\d+(?:[.,]\d+)?)/im));
+  f.nota = decimal(pega(/^\W*(?:nota|calculator score)[^:\n]*:\s*\|?\s*(\d+(?:[.,]\d+)?)/im));
+  const sn = (v) => (v === undefined ? null : !/^(n[ãa]o|nenhum|ninguno|none|sem|–|-|no\b)/i.test(v));
   f.shiny = sn(pega(/^\W*shiny:\s*([^\n]+)/im)) ?? false;
-  f.tmElemental = sn(pega(/^\W*z-?move:\s*([^\n]+)/im)) ?? false;
+  const z = pega(/^\W*z-?move:\s*([^\n]+)/im);
+  f.tmElemental = sn(z) ?? false;
+  f.zInicial = f.tmElemental && /(?:TM do Inicial|Starter TM|TM del Inicial)/i.test(z); // o dos 300.000 abates: metade do dano
+  f.zFisico = f.tmElemental && /^\W*(?:categor[ií]a|category):\s*(?:f[íi]sico|physical)/im.test(t);
   const TIPO = { normal: 'NORMAL', fire: 'FIRE', fogo: 'FIRE', water: 'WATER', 'água': 'WATER', agua: 'WATER', electric: 'ELECTRIC', 'elétrico': 'ELECTRIC', eletrico: 'ELECTRIC', grass: 'GRASS', planta: 'GRASS', grama: 'GRASS', ice: 'ICE', gelo: 'ICE', fighting: 'FIGHTING', lutador: 'FIGHTING', luta: 'FIGHTING', poison: 'POISON', veneno: 'POISON', venenoso: 'POISON', ground: 'GROUND', terra: 'GROUND', terrestre: 'GROUND', flying: 'FLYING', voador: 'FLYING', psychic: 'PSYCHIC', 'psíquico': 'PSYCHIC', psiquico: 'PSYCHIC', bug: 'BUG', inseto: 'BUG', rock: 'ROCK', pedra: 'ROCK', ghost: 'GHOST', fantasma: 'GHOST', dragon: 'DRAGON', 'dragão': 'DRAGON', dragao: 'DRAGON', dark: 'DARK', sombrio: 'DARK', noturno: 'DARK', steel: 'STEEL', 'aço': 'STEEL', aco: 'STEEL', metal: 'STEEL', fairy: 'FAIRY', fada: 'FAIRY' };
   f.zTipo = f.tmElemental ? (pega(/^\W*z-?move:\s*([^\n]+)/im).toLowerCase().match(/[a-zà-ú]+/g) ?? []).map((x) => TIPO[x]).find(Boolean) ?? null : null;
-  f.tmAoe = sn(pega(/^\W*tm (?:aoe|em [áa]rea):\s*([^\n]+)/im)) ?? false;
+  f.tmAoe = sn(pega(/^\W*tm (?:aoe|em [áa]rea):\s*([^\n]+)/im) ?? pega(/^\W*aoe tm:\s*([^\n]+)/im)) ?? false;
 
   // A tabela de stats: nome, base (às vezes com +refino), IV e stat atual
   const linhas = t.split('\n').map((l) => l.replace(/^[\s|>*-]+/, ''));
   const cab = linhas.find((l) => /^stat\b/i.test(l) && /iv/i.test(l)) ?? '';
-  const refinoNoMeio = cab.search(/refino/i) >= 0 && cab.search(/refino/i) < cab.search(/\biv\b/i);
+  const refinoNoMeio = cab.search(/refin/i) >= 0 && cab.search(/refin/i) < cab.search(/\biv\b/i);
   const ivs = []; const bases = []; const atual = []; const ref = [];
   STATS.forEach((_, i) => {
     const l = linhas.find((x) => LINHAS[i].test(x) && (x.replace(LINHAS[i], '').match(/\d+/g) ?? []).length >= 2);

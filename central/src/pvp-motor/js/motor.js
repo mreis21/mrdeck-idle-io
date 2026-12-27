@@ -4,7 +4,9 @@
 // refazem as 1.372 lutas idênticas, instante a instante (casa, HP, golpes e ativações de passiva):
 //  - relógio de 250 ms; ordem fixa e intercalada: no instante par age A1, B1, A2, B2…; no ímpar, B1, A1, B2, A2…; cada
 //    um já vê o que os anteriores fizeram (quem cai não bate mais);
-//  - alvo: o inimigo vivo mais perto entre os que algum golpe dele atinge; empate (regra do jogo desde 12/12/2026, ~13h):
+//  - alvo desde 27/12/2026 (opção alvo:'v10', a de agora): entre os que ele já alcança, senão entre todos, o mais perto com o passo
+//    na diagonal valendo 1,5; empate: menos passos na diagonal, depois o alvo que já tinha, depois sorteio;
+//  - alvo até 26/12/2026 (alvo:'v9'): o inimigo vivo mais perto entre os que algum golpe dele atinge; empate (regra do jogo desde 12/12/2026, ~13h):
 //    o alvo que ele já tinha (o de qualquer instante anterior, andando ou batendo), depois o mais perto em linha reta,
 //    depois sorteio. 92.389 desempates nas fitas do Ranqueado depois da mudança: 99,7% batem (antes era o de menor
 //    número, 100%; fica na opção alvo:'v8');
@@ -38,6 +40,9 @@
  [...FILEIRAS,{cy:18,de:13,ate:16}].forEach(f=>{for(let cx=f.de;cx<=f.ate;cx++){ANDAVEL.add(cx*64+f.cy);ANDAVEL.add((29-cx)*64+25-f.cy);}});
  FILEIRAS.forEach(f=>{for(let cx=f.de;cx<=f.ate;cx++){CASA.add(cx*64+f.cy);CASA.add((29-cx)*64+25-f.cy);}});
  const cheb=(a,b)=>Math.max(Math.abs(a.cx-b.cx),Math.abs(a.cy-b.cy));
+ // Distância da escolha do alvo (regra do jogo desde 27/12/2026): passo reto conta 1 e passo na diagonal, 1,5. O alcance segue em casas (cheb).
+ const diag=(a,b)=>Math.min(Math.abs(a.cx-b.cx),Math.abs(a.cy-b.cy));
+ const mira=(a,b)=>{const g=diag(a,b);return cheb(a,b)-g+g*1.5;};
  function desconto(baseSpd,ivSpd){const pot=Math.min(7,baseSpd<=120?baseSpd/20:6+(baseSpd-120)/40);return pot*Math.min(32,Math.max(1,ivSpd))/32/100;}
  function sorteador(semente){let s=semente>>>0||1;return()=>{s^=s<<13;s>>>=0;s^=s>>>17;s^=s<<5;s>>>=0;return s/4294967296;};}
  const PASSIVAS={rocky_helmet:{inicio:1},rain_dance:{inicio:1},swarm:{inicio:1},intimidate:{inicio:1},iron_defense:{inicio:1},
@@ -77,7 +82,7 @@
  const ATRASO8=[[1/6,750],[4/9,1000],[13/18,1250],[1,1500]];
 
  function lutar(ladoA,ladoB,semente=1,registro=null,opts={}){
-  const O={alvo:'v9',parAtraso:'lento',parSoma:true,chuvaPendente:true,recoverVarios:true,recoverCruza:true,recoverMorte:true,recoverSemMorte:true,charmLado:true,charmPasso:true,iniOrdem:true,confImune:true,sementeFim:true,medoJa:true,digConfuso:true,intimAliado:true,intim:0.10,chuvaDano:0.20,dotRenova:'fase',charmAlvo:'v9',guarda:'sem0',passoGolpe:'separado',ordem:'jogo',dano:'pokemon',caminho:'multi',fimExtra:true,passivas:true,paralisia:'v7',limite:'pct',medo:'v7',charm:'v7',vento:'v7',gelo:'v8',recover:'v8',investida:'v8',parTique:'v8',parFim:'incl',parInv:'prog',parGolpe:'prog',parNova:'v8',recargaExata:true,atraso:'v7',...opts};
+  const O={alvo:'v10',parAtraso:'lento',parSoma:true,chuvaPendente:true,recoverVarios:true,recoverCruza:true,recoverMorte:true,recoverSemMorte:true,charmLado:true,charmPasso:true,iniOrdem:true,confImune:true,sementeFim:true,medoJa:true,digConfuso:true,intimAliado:true,intim:0.10,chuvaDano:0.20,dotRenova:'fase',charmAlvo:'v10',guarda:'sem0',passoGolpe:'separado',ordem:'jogo',dano:'pokemon',caminho:'multi',fimExtra:true,passivas:true,paralisia:'v7',limite:'pct',medo:'v7',charm:'v7',vento:'v7',gelo:'v8',recover:'v8',investida:'v8',parTique:'v8',parFim:'incl',parInv:'prog',parGolpe:'prog',parNova:'v8',recargaExata:true,atraso:'v7',...opts};
   const rnd=sorteador(semente),A=ladoA.map((p,i)=>unidade(p,0,i)),B=ladoB.map((p,i)=>unidade(p,1,i)),us=[...A,...B];
   const time=l=>l===0?A:B;
   const orac=O.oraculo||null; // conferência: sorteios tirados de uma luta gravada
@@ -110,7 +115,11 @@
    return fim(0.85+0.15*rnd());
   }
   // ---- Passivas ----
-  const maisPerto=(u,lista)=>{let best=[],dm=Infinity;for(const o of lista){const d=cheb(u.pos,o.pos);if(d<dm){dm=d;best=[o];}else if(d===dm)best.push(o);}return best;};
+  const maisPerto=(u,lista)=>{let best=[],dm=Infinity;for(const o of lista){const d=O.alvo==='v10'?mira(u.pos,o.pos):cheb(u.pos,o.pos);if(d<dm){dm=d;best=[o];}else if(d===dm)best.push(o);}return O.alvo==='v10'?deFrente(u,best):best;};
+  // empate: quem está de frente, isto é, com menos passos na diagonal
+  const deFrente=(u,l)=>{if(l.length<2)return l;const m=Math.min(...l.map(o=>diag(u.pos,o.pos)));return l.filter(o=>diag(u.pos,o.pos)===m);};
+  // Poison e Leech Seed (desde 27/12/2026): o inimigo vivo mais longe que ainda não tem o efeito; com todos marcados, o mais longe
+  const maisLonge=(u,id)=>{const inim=us.filter(o=>o.vivo&&o.lado!==u.lado),sem=inim.filter(o=>!o.dots.some(d=>d.id===id)),l=sem.length?sem:inim;if(!l.length)return null;const m=Math.max(...l.map(o=>mira(u.pos,o.pos)));const e=deFrente(u,l.filter(o=>mira(u.pos,o.pos)===m));return e[Math.floor(rnd()*e.length)];};
   const frente=o=>o.lado===0?-o.pos.cy:o.pos.cy;
   function alvoInicial(u){
    const inim=us.filter(o=>o.vivo&&o.lado!==u.lado);if(!inim.length)return null;
@@ -126,6 +135,7 @@
    const id=u.passiva;
    if(id==='dig'){registro?.push({t,passiva:id,de:u.slot,para:u.slot});u.ef.cavou=true;return;}
    if(id==='charm'){alvo=alvoInicial(u);} // sempre o inimigo mais longe
+   if(O.alvo==='v10'&&(id==='poison'||id==='leech_seed'))alvo=maisLonge(u,id);
    if(!alvo||!alvo.vivo){const inim=us.filter(o=>o.vivo&&o.lado!==u.lado);if(!inim.length)return;alvo=maisPerto(u,inim)[0];}
    registro?.push({t,passiva:id,de:u.slot,para:alvo.slot});
    switch(id){
@@ -229,6 +239,11 @@
     const atingiveis=inimigos.filter(o=>!u.tiposGolpe.every(tp=>imune(tp,o.tipos)));
     const cand=atingiveis.length?atingiveis:inimigos;
     let alvo=null,dmin=Infinity;
+    if(O.alvo==='v10'){ // quem ele já alcança vem antes de quem o faria andar; depois, o mais perto pela distância da mira
+     const perto=cand.filter(o=>cheb(u.pos,o.pos)<=u.alcance),emp=maisPerto(u,perto.length?perto:cand);
+     alvo=emp.length===1?emp[0]:u.alvoAtual&&emp.includes(u.alvoAtual)?u.alvoAtual:(orac&&orac.sorteioAlvo?orac.sorteioAlvo(u,emp,t):emp[Math.floor(rnd()*emp.length)]);
+     dmin=cheb(u.pos,alvo.pos);if(O.guarda!=='sem0'||t>0)u.alvoAtual=alvo;
+    }else
     if(O.alvo==='v9'){let emp=[];for(const o of cand){const d=cheb(u.pos,o.pos);if(d<dmin){dmin=d;emp=[o];}else if(d===dmin)emp.push(o);}
      if(emp.length===1)alvo=emp[0];else if(u.alvoAtual&&emp.includes(u.alvoAtual))alvo=u.alvoAtual;
      else{const e2=o=>(o.pos.cx-u.pos.cx)**2+(o.pos.cy-u.pos.cy)**2;const m=Math.min(...emp.map(e2));const S=emp.filter(o=>e2(o)===m);alvo=S.length===1?S[0]:(orac&&orac.sorteioAlvo?orac.sorteioAlvo(u,S,t):S[Math.floor(rnd()*S.length)]);}

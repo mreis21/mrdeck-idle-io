@@ -1,5 +1,4 @@
-// Aba Z-Move, time dos torneios, agenda do Ranqueado e o botão de apoio.
-'use strict';
+// ---- Z-Move, time dos torneios e a hora em que o Ranqueado fecha ----
 const cat = (fisico) => (fisico ? 'Físico' : 'Especial');
 const zNome = (z) => [tipoChip(z.tipo, '.mini'), ` ${cat(z.fisico)}`];
 let zRival = null; // { conta, nick, r | erro | pedindo }
@@ -17,7 +16,7 @@ function painelZ(r) {
     h('td', null, x.troca ? [h('b.bom', null, `Troque para ${cat(x.troca.fisico)}`), h('small', null, `de graça na ficha: ${pct(r.hoje)} para ${pct(x.troca.chance)}`)] : x.melhor ? zNome(x.melhor) : h('span.fraco', null, 'já está no melhor jeito')),
     h('td.n', null, x.melhor ? h('b', { class: x.melhor.vale ? 'bom' : 'fraco' }, x.melhor.vale ? pct(x.melhor.chance) : 'quase igual') : '–'));
   return h('div.zpainel', null,
-    h('p.frase', null, r.nick ? `Contra ${r.nick}, hoje você ganha ` : 'Contra os times que você enfrenta, hoje você ganha ', h('b', null, pct(r.hoje)), (novo.length || troca.length) && r.total - r.hoje >= 0.01 ? [' das lutas. Com os melhores Z-Moves em todos: ', h('b', null, pct(r.total)), '.'] : novo.length ? ' das lutas.' : ' das lutas, e os Z-Moves do time já são os melhores.'),
+    h('p.frase', null, r.nick ? `Contra ${r.nick}, hoje você ganha ` : 'Contra os times guardados, hoje você ganha ', h('b', null, pct(r.hoje)), (novo.length || troca.length) && r.total - r.hoje >= 0.01 ? [' das lutas. Com os melhores Z-Moves em todos: ', h('b', null, pct(r.total)), '.'] : novo.length ? ' das lutas.' : ' das lutas, e os Z-Moves do time já são os melhores.'),
     troca.length ? h('.aviso', null, h('b', null, 'De graça agora: '), troca.map((x, i) => [i ? '; ' : '', `${x.nome} para ${cat(x.troca.fisico)}`]), '. No jogo, abra a ficha dele e toque no selo do Z-Move (E ou F).') : null,
     r.ordem.length && r.total - r.hoje < 0.01 && !troca.length ? h('.aviso', null, 'Nenhum Z-Move muda o resultado aqui. A diferença está no nível ou na formação.') : r.ordem.length ? h('div', null, h('h2', null, 'Em quem gastar primeiro'),
       h('ol.zordem', null, r.ordem.map((o) => h('li', null, comBoneco(o.especie, o.shiny, h('span', null, h('b', null, o.nome), ' com ', zNome(o)), h('small', null, `${pct(o.antes)} para ${pct(o.chance)}${o.chance - o.antes < 0.01 ? ': quase não muda, pode esperar' : ''}`))))),
@@ -63,28 +62,9 @@ function blocoTorneio(c) {
     r?.erro ? h('.aviso.ruim', { style: 'margin-top:10px' }, r.erro) : r ? h('.duas', { style: 'margin-top:14px' }, h('div', null, tabuleiro(r.time.map((x) => ({ ...x, luta: true })), {}, false)),
       h('div', null, h('p.frase', null, `${r.nome}: ganha `, h('b', null, pct(r.chance)), ' das lutas simuladas com essas regras.'),
         h('table', null, h('tbody', null, r.time.map((x) => h('tr', null, h('td', null, comBoneco(x.especie, x.shiny, x.nome, h('small', null, `Nv ${I(x.nivel)}${x.lutaComo < x.nivel ? `, luta como ${I(x.lutaComo)}` : ''}, P${x.potencia}`))), h('td', null, `casa ${x.casa + 1}`))))),
-        h('p.fraco', null, `${I(r.podem)} Pokémon desta conta ${r.podem === 1 ? 'pode' : 'podem'} entrar.${Object.keys(r.fora).length ? ` De fora: ${Object.entries(r.fora).map(([k, n]) => `${I(n)} ${k}`).join(', ')}.` : ''} Os adversários são os do seu Ranqueado, com as mesmas restrições. Monte este time no jogo, em Torneio.`))) : null);
+        h('p.fraco', null, `${I(r.podem)} fichas desta conta ${r.podem === 1 ? 'pode' : 'podem'} entrar.${Object.keys(r.fora).length ? ` De fora: ${Object.entries(r.fora).map(([k, n]) => `${I(n)} ${k}`).join(', ')}.` : ''} Os adversários são os times guardados, com as mesmas restrições. Monte este time no jogo, em Torneio.`))) : null);
 }
 
-// ---- Agenda do Ranqueado (horário de Brasília) ----
+// ---- Quanto falta para um horário ----
 const HORA = 3600e3;
-function agendaPvp(agora = Date.now()) {
-  const br = new Date(agora - 3 * HORA); // relógio de Brasília lido em UTC
-  const meiaNoite = Date.UTC(br.getUTCFullYear(), br.getUTCMonth(), br.getUTCDate());
-  const fimDia = (d) => meiaNoite + d * 24 * HORA + 23 * HORA + 59 * 60e3 + 3 * HORA;
-  let semana = fimDia((6 - br.getUTCDay() + 7) % 7);
-  if (semana <= agora) semana += 7 * 24 * HORA;
-  let mes = semana; // o último sábado do mês
-  for (;;) { const p = new Date(mes + 7 * 24 * HORA - 3 * HORA); if (p.getUTCMonth() !== new Date(mes - 3 * HORA).getUTCMonth()) break; mes += 7 * 24 * HORA; }
-  return { semana, mes };
-}
 const falta = (ms) => { const h1 = Math.floor(ms / HORA); return h1 >= 48 ? `${Math.floor(h1 / 24)} dias` : h1 >= 1 ? `${h1} h ${Math.floor((ms % HORA) / 60e3)} min` : `${Math.max(1, Math.floor(ms / 60e3))} min`; };
-function blocoAgenda(c) {
-  const agora = Date.now(); const { semana, mes } = agendaPvp(agora);
-  const ult = c.ultimaPartida; const horas = ult ? (agora - ult) / HORA : null;
-  const pr = Number(c.rank?.pontos) || 0;
-  const cai = pr >= 1500 && horas !== null ? 24 - horas : null;
-  return h('.agenda', null,
-    h('span', null, 'A semana fecha em ', h('b', null, falta(semana - agora))), h('span', null, 'O mês fecha em ', h('b', null, falta(mes - agora))),
-    horas === null ? null : horas >= 24 ? h('span.ruim', null, 'Sem partida há mais de 24 h: jogue uma para entrar no prêmio da semana') : cai !== null && cai < 8 ? h('span.ruim', null, `Jogue em até ${falta(cai * HORA)} para não cair dos 1.500 pontos`) : h('span.fraco', null, `Última partida ${quando(ult)}`));
-}

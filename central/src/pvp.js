@@ -1,5 +1,6 @@
-// PvP: junta as partidas que você já jogou, simula seu time contra os times que enfrentou e diz o que mudar.
-// Primeiro junta dados, depois recomenda: com menos de MIN_ADVERSARIOS times conhecidos ele só coleta.
+// PvP: simula o time que você montou aqui contra os times adversários guardados e diz a posição, as trocas e as formações.
+// Não fala com o jogo: seu time vem das fichas que você colou, e os adversários, do seu histórico guardado, das fichas deles
+// coladas por você ou, para quem está começando, de times montados com os Pokémon mais comuns do Ranqueado.
 const { EventEmitter } = require('events');
 const fs = require('fs');
 const os = require('os');
@@ -8,17 +9,14 @@ const { Worker } = require('worker_threads');
 const { carregar, entrada, unidades, nomeDe } = require('./motor-pvp');
 const { METODOS } = require('./pvp-forca');
 const { avaliarIvs } = require('./nucleo-ficha');
+const CAMPO = require('./campo-notas');
 
 const MIN_ADVERSARIOS = 8;
 const MAX_ADVERSARIOS = 80;
 const MAX_BUSCA = 100; // muitos times com poucas lutas cada: a luta é quase sempre decidida pelos times, não pela sorte
 const MAX_PROVA = 60;
-const MAX_PARTIDAS = 200; // com o time do adversário
-const MAX_RESULTADOS = 6000; // só o resultado, para os totais de 30 dias
 const MAX_RIVAIS = 8; // os que você mais enfrenta, com posição própria calculada
-const VOLTAR_ATE = 15 * 60e3; // por quanto tempo insiste em voltar para a fila
-const PADRAO = { ajusteAuto: false, ganhoMin: 2, cada: { modo: 'min', n: 15 } };
-const TEMPOS = { folga: 3000, conferirAuto: 5000, completa: 60 * 60e3 };
+const REGRAS = '2026-12-27';
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // Reparte as lutas entre poucos processos (no máximo 3, para sobrar computador para as 4 contas)
@@ -90,133 +88,58 @@ async function subir(de, avaliar, vizinhos, semente, rodadas = 4) {
   }
   return atual;
 }
-const nomeCurto = (n) => String(n ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
-// Casa a casa de cada Pokémon da gravação com o time da ficha, pelo nome (ou pela espécie). Só vale se fechar para todos.
-function casasDaFita(time, atores) {
-  if (!Array.isArray(atores) || atores.length !== time.length) return null;
-  const livres = [...atores].sort((a, b) => b.nv - a.nv);
-  const casas = new Array(time.length).fill(null);
-  const ordem = time.map((p, i) => i).sort((a, b) => time[b].level - time[a].level); // dois iguais: o de nível maior com o de nível maior
-  for (const i of ordem) {
-    const k = livres.findIndex((a) => nomeCurto(a.n) === nomeCurto(time[i].nome) || Number(a.e) === time[i].speciesId);
-    if (k >= 0) casas[i] = Number(livres.splice(k, 1)[0].cs);
-  }
-  if (livres.length === 1) casas[casas.indexOf(null)] = Number(livres[0].cs); // um só com apelido: sobrou a casa dele
-  return casas.every((c) => Number.isInteger(c) && c >= 0 && c < 30) && new Set(casas).size === casas.length ? casas : null;
-}
 const margemDe = (pl) => { const n = pl.length; const m = pl.reduce((s, v) => s + v, 0) / n; return 1.96 * Math.sqrt(Math.max(1e-9, m * (1 - m)) / n); };
 function diferenca(a, b) { let s = 0; let s2 = 0; const n = a.length; for (let i = 0; i < n; i++) { const d = b[i] - a[i]; s += d; s2 += d * d; } const m = s / n; return { media: m, margem: 1.96 * Math.sqrt(Math.max(0, s2 / n - m * m) / n) }; }
 
 class Pvp extends EventEmitter {
-  constructor({ contas, config, arquivo, rotulo = (id) => `Conta ${id}`, simulador = new Simulador(), intervaloMs = 10 * 60e3, tempos = {} }) {
+  // infoDe(id) -> { time: [ids], casas: { id: casa }, regras }: o time que você montou no programa
+  constructor({ contas, infoDe, arquivo, rotulo = (id) => `Conta ${id}`, simulador = new Simulador() }) {
     super();
-    Object.assign(this, { contas, config, arquivo, rotulo, simulador, intervaloMs });
-    this.tempos = { ...TEMPOS, ...tempos };
-    this.vistas = new Map(); // conta -> partidas vistas ao vivo desde a última leitura
-    this.mexendo = new Set();
+    Object.assign(this, { contas, arquivo, rotulo, simulador });
+    this.info = { get: (id) => { try { return infoDe(id); } catch { return null; } }, has: (id) => !!this.info.get(id) };
     this.dados = {};
     try { this.dados = JSON.parse(fs.readFileSync(arquivo, 'utf8')) || {}; } catch { /* primeira vez */ }
-    this.info = new Map();
-    this.lidoEm = new Map();
-    this.anuncios = new Map(); // conta -> anúncios (vem do módulo de mercado)
     this.analises = new Map();
     this.ocupado = null;
-    for (const [id, d] of Object.entries(this.dados)) if (/^\d+$/.test(id) && d?.analise) this.analises.set(Number(id), d.analise);
+    for (const [id, d] of Object.entries(this.dados)) if (/^\d+$/.test(id)) {
+      // contas feitas com as regras de antes de 27/12/2026 (alcance e alvo mudaram): os resultados ficam, as contas são refeitas
+      if (d?.regras !== REGRAS) { for (const k of ['analise', 'forca', 'rodizio', 'ideal', 'rivais', 'boas', 'zmoves', 'formacoes', 'voltar', 'verificado', 'fitas', 'diario', 'ultimo']) delete d[k]; d.regras = REGRAS; }
+      if (d?.analise) this.analises.set(Number(id), d.analise);
+    }
   }
   // A última análise fica guardada: não some quando chega partida nova nem quando o programa fecha
   guardarAnalise(id, r) { this.analises.set(id, r); this.de(id).analise = r; this.salvar(); }
-  posicaoAplicada(id) {
+  // Você usou a posição sugerida: a chance de hoje passa a ser a dela
+  posicaoAplicada(id, casas) {
     const a = this.analises.get(id);
-    if (a?.posicao) this.guardarAnalise(id, { ...a, atual: a.atual && { ...a.atual, chance: a.posicao.depois }, posicao: { ...a.posicao, melhorou: false, mudancas: [] } });
+    if (a?.posicao) this.guardarAnalise(id, { ...a, casas, atual: a.atual && { ...a.atual, chance: a.posicao.depois }, posicao: { ...a.posicao, melhorou: false, mudancas: [] } });
   }
   analiseDe(c) {
     const a = this.analises.get(c.id);
     if (!a) return null;
     const ids = (this.time(c) ?? []).map((x) => x.id).sort().join();
     if (!ids || (a.time && a.time !== ids)) return null; // o time mudou: a conta não vale mais
-    return { ...a, novas: this.partidas(c.id).filter((p) => p.em > a.em).length };
+    return { ...a, moveu: !!a.casas && a.casas !== this.chaveCasas(c) };
   }
+  chaveCasas(c) { return (this.time(c) ?? []).map((x) => `${x.id}:${x.casa}`).sort().join(); }
   // Vitórias e pontos por período: hoje, 7 e 30 dias
   resultados(id) {
     const inicio = (menos) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - menos); return d.getTime(); };
     const ps = this.partidas(id);
     return [['Hoje', 0], ['Últimos 7 dias', 6], ['Últimos 30 dias', 29]].map(([nome, menos]) => { const x = ps.filter((p) => p.em >= inicio(menos)); return { nome, partidas: x.length, vitorias: x.filter((p) => p.venci).length, pontos: x.reduce((s, p) => s + (Number(p.delta) || 0), 0) }; });
   }
-  get cfg() { return this.config(); }
-  de(id) { return (this.dados[id] ??= { partidas: {} }); }
+  de(id) { return (this.dados[id] ??= { partidas: {}, regras: REGRAS }); }
   salvar() { try { fs.writeFileSync(`${this.arquivo}.tmp`, JSON.stringify(this.dados)); fs.renameSync(`${this.arquivo}.tmp`, this.arquivo); } catch (err) { console.error('não foi possível salvar o PvP:', err.message); } }
 
-  iniciar() { this.rodando = true; this.laco(); }
-  parar() { this.rodando = false; this.simulador.fechar(); this.salvar(); }
-  async laco() {
-    while (this.rodando) {
-      for (const c of this.contas().filter((x) => x.conectada && x.estado)) {
-        try {
-          if (this.de(c.id).voltar && !this.mexendo.has(c.id)) await this.insistirNaFila(c);
-          if (Date.now() - (this.lidoEm.get(c.id) ?? 0) >= this.intervaloMs || (this.vistas.get(c.id) ?? 0) >= 4) await this.coletar(c);
-        } catch (err) { this.lidoEm.set(c.id, Date.now() - this.intervaloMs + 60e3); if (!err.codigo) console.error('pvp:', err); }
-      }
-      // uma conta por volta: primeiro quem está na fila, depois a que espera há mais tempo
-      if (this.cfg.ajusteAuto && !this.ocupado && !this.esperando) {
-        const [c] = this.contas().filter((x) => x.conectada && x.estado && this.vencido(x)).sort((a, b) => Number(!!b.filaPvp?.na) - Number(!!a.filaPvp?.na) || (this.de(a.id).verificado?.em ?? 0) - (this.de(b.id).verificado?.em ?? 0));
-        if (c) await this.ajustarSozinho(c).catch((err) => { if (!err.codigo) console.error('pvp:', err); });
-      }
-      await espera(this.tempos.folga);
-    }
-  }
 
-  // Uma partida acabou de começar no jogo: guarda onde cada um começou, para juntar com o time quando a ficha for lida
-  viuPartida(id, p) {
-    if (!p?.id) return;
-    const d = this.de(id);
-    const lado = Number(p.meuLado) === 2 ? 1 : 0;
-    const l = [1, 2].includes(Number(p.meuLado)) ? p.atores ?? [] : [];
-    const mesmo = (x) => x.nick === p.oponente?.nick;
-    const antes = [...this.partidas(id), ...Object.entries(d.fitas ?? {}).filter(([k]) => !d.partidas[k]).map(([k, x]) => ({ ...x, id: Number(k) }))].filter((x) => mesmo(x) && x.id !== p.id);
-    (d.fitas ??= {})[p.id] = { nick: p.oponente?.nick, venci: !!p.venci, ele: l.filter((a) => a.g !== lado), eu: l.filter((a) => a.g === lado).map((a) => [a.n, a.cs]) };
-    for (const k of Object.keys(d.fitas).slice(0, -40)) delete d.fitas[k];
-    d.ultimo = { nick: p.oponente?.nick ?? '', venci: !!p.venci, em: Date.now(), partidas: antes.length + 1, vitorias: antes.filter((x) => x.venci).length + (p.venci ? 1 : 0) };
-    this.vistas.set(id, (this.vistas.get(id) ?? 0) + 1);
-    this.emit('mudou');
-  }
 
-  // Lê o seu rank, seu time e os times das últimas partidas (o jogo mostra as 12 últimas; o programa vai guardando)
-  async coletar(c) {
-    this.lidoEm.set(c.id, Date.now());
-    this.vistas.set(c.id, 0);
-    const m = await c.pvpInfo();
-    this.info.set(c.id, m);
-    this.emit('mudou');
-    const d = this.de(c.id);
-    let novas = 0;
-    for (const p of m.historico ?? []) {
-      if (d.partidas[p.id]) continue;
-      const r = await c.pvpFicha(p.id).catch((err) => { if (err.codigo === 'sem-conexao') throw err; return null; });
-      const f = r?.ficha;
-      if (!f) continue;
-      const time = (f.equipeAtual ?? []).map(compacta).filter(Boolean);
-      const fita = d.fitas?.[p.id];
-      const casas = fita ? casasDaFita(time, fita.ele) : null;
-      if (fita) delete d.fitas[p.id];
-      d.partidas[p.id] = { ...(casas ? { casas } : {}), id: p.id, nick: p.oponente, pontos: p.oponentePontos, venci: !!p.venci, delta: p.delta, em: Date.parse(p.criadoEm) || Number(p.criadoEm) || Date.now(), time, meus: Array.isArray(f.eu?.pks) ? f.eu.pks.length : null };
-      novas++;
-      this.emit('mudou');
-    }
-    Object.values(d.partidas).sort((a, b) => b.em - a.em).forEach((p, i) => { if (i >= MAX_RESULTADOS) delete d.partidas[p.id]; else if (i >= MAX_PARTIDAS && p.time.length) { p.time = []; delete p.casas; } });
-    if (novas) this.salvar();
-  }
 
-  // Seu time: quem está na conta e quem está preso num anúncio (esse não luta)
+  // Seu time, com as fichas que você colou
   time(c) {
     const m = this.info.get(c.id);
     if (!m) return null;
     const bolsa = new Map((c.estado?.pokemons ?? []).map((p) => [p.id, p]));
-    const anunciados = new Map((this.anuncios.get(c.id) ?? []).filter((l) => l.pokemonId).map((l) => [l.pokemonId, l]));
-    return (m.time ?? []).map((id) => {
-      const an = anunciados.get(id);
-      const ficha = bolsa.get(id) ?? an?.ficha ?? null;
-      return { id, casa: Number(m.casas?.[id] ?? 0), ficha, entrada: ficha ? entrada(ficha) : null, anuncio: bolsa.has(id) ? null : an ? { id: an.id, preco: an.preco, moeda: an.moeda } : null, luta: bolsa.has(id) };
-    });
+    return (m.time ?? []).filter((id) => bolsa.has(id)).map((id) => ({ id, casa: Number(m.casas?.[id] ?? 0), ficha: bolsa.get(id), entrada: entrada(bolsa.get(id)), anuncio: null, luta: true }));
   }
   partidas(id) { return Object.values(this.de(id).partidas).sort((a, b) => b.em - a.em); }
   // Cada adversário uma vez, com o placar contra ele, o time mais novo e as posições em que ele começou
@@ -235,7 +158,35 @@ class Pvp extends EventEmitter {
     }
     return [...m.values()];
   }
+  // Os times conhecidos desta conta, os que você colou à mão e, se ainda forem poucos, os das outras contas e os times comuns
   comTime(id) {
+    const chave = `${id}:${this.versao ?? 0}`;
+    if (this.cacheTimes?.chave === chave && Date.now() - this.cacheTimes.em < 60e3) return this.cacheTimes.l;
+    const meus = this.vistos(id);
+    const colados = this.colados();
+    const l = [...colados, ...meus.filter((g) => !colados.some((x) => x.nick === g.nick))];
+    if (l.length < 24) {
+      const tem = new Set(l.map((g) => g.nick));
+      for (const k of Object.keys(this.dados).map(Number).filter((k) => k && k !== Number(id))) for (const g of this.vistos(k)) if (!tem.has(g.nick)) { tem.add(g.nick); l.push({ ...g, partidas: 0, vitorias: 0 }); }
+    }
+    if (l.length < MIN_ADVERSARIOS) l.push(...this.comuns(id));
+    this.cacheTimes = { chave, em: Date.now(), l };
+    return l;
+  }
+  mudouTimes() { this.versao = (this.versao ?? 0) + 1; }
+  // Para quem não tem histórico: doze times com os Pokémon que mais aparecem no Ranqueado (dezembro de 2026), no nível do seu time
+  comuns(id) {
+    const c = this.contas().find((x) => x.id === Number(id));
+    const es = c ? (this.time(c) ?? []).map((x) => x.entrada).filter(Boolean) : [];
+    const nivel = es.length ? Math.round(es.reduce((s, e) => s + e.nivel, 0) / es.length) : 1000;
+    const todos = CAMPO.map(([especie, potencia, qualidade, shiny, ivs, z, fisico, aoe]) => ({ uid: null, especie, nivel, potencia, qualidade, shiny: !!shiny, ivs: ivs.split('.').map(Number), refino: [0, 0, 0, 0, 0, 0], zmove: z || null, zInicial: false, fisico: !!fisico, aoe: !!aoe }));
+    return Array.from({ length: 12 }, (_, i) => {
+      const entradas = [];
+      for (let k = 0; entradas.length < 5 && k < todos.length; k++) { const e = todos[(i * 7 + k * 11) % todos.length]; if (!entradas.some((x) => x.especie === e.especie)) entradas.push(e); }
+      return { nick: `Time comum ${i + 1}`, comum: true, pontos: null, venci: null, meus: null, em: 0, partidas: 0, vitorias: 0, peso: 1, time: null, casas: [], sig: `comum${i}:${nivel}`, entradas, copias: 1 };
+    });
+  }
+  vistos(id) {
     return this.grupos(id).filter((g) => g.time).map((g) => {
       const entradas = g.time.map(entrada);
       return { ...g, entradas: entradas.filter(Boolean), casas: entradas.every(Boolean) ? g.casas : [], copias: Math.max(1, Math.min(3, Math.round(g.peso))) };
@@ -247,8 +198,8 @@ class Pvp extends EventEmitter {
   repartir(id) {
     const l = this.comTime(id).slice(0, MAX_BUSCA + MAX_PROVA);
     if (l.length < 24) return { busca: l, prova: l, separado: false };
-    const prova = l.filter((g, i) => i % 3 === 2 || g.partidas >= 4);
-    return { busca: l.filter((g, i) => i % 3 !== 2 || g.partidas >= 4).slice(0, MAX_BUSCA), prova: prova.slice(0, MAX_PROVA), separado: true };
+    const prova = l.filter((g, i) => i % 3 === 2 || g.partidas >= 4 || g.colado);
+    return { busca: l.filter((g, i) => i % 3 !== 2 || g.partidas >= 4 || g.colado).slice(0, MAX_BUSCA), prova: prova.slice(0, MAX_PROVA), separado: true };
   }
 
   // Pedido seu não falha porque a conferência automática está rodando: espera ela acabar, e ela não começa outra na sua frente
@@ -271,14 +222,13 @@ class Pvp extends EventEmitter {
   async analisar(c, { leve = false } = {}) {
     return this.comVez(c.id, leve ? 'Conferindo a posição do seu time' : 'Analisando seu time', async (prog) => {
       const time = this.time(c);
-      if (!time) throw new Error('Ainda não li o PvP desta conta. Espere alguns segundos com ela conectada.');
+      if (!time) throw new Error('Monte primeiro o time desta conta.');
       const advs = this.timesAdversarios(c.id);
       const avisos = [];
-      for (const p of time.filter((x) => !x.luta)) avisos.push({ tipo: 'preso', pokemonId: p.id, anuncio: p.anuncio, nome: p.ficha?.nome ?? 'Um Pokémon do time', texto: p.anuncio ? 'está anunciado no mercado e por isso não entra na luta. Seu time luta com um a menos.' : 'está no time, mas não está nesta conta.' });
       const luta = time.filter((x) => x.luta && x.entrada);
       const ids = time.map((x) => x.id).sort().join();
       const passada = this.analises.get(c.id);
-      const r = { em: Date.now(), time: ids, fase: advs.length < MIN_ADVERSARIOS ? 'coletando' : 'recomendando', adversarios: advs.length, reais: advs.filter((g) => g.casas.length).length, minimo: MIN_ADVERSARIOS, avisos, atual: null, posicao: null, trocas: leve && passada?.time === ids ? passada.trocas ?? [] : [], confrontos: [], acerto: null, cheio: null };
+      const r = { em: Date.now(), time: ids, casas: this.chaveCasas(c), fase: advs.length < MIN_ADVERSARIOS ? 'coletando' : 'recomendando', adversarios: advs.length, reais: advs.filter((g) => g.casas.length).length, minimo: MIN_ADVERSARIOS, avisos, atual: null, posicao: null, trocas: leve && passada?.time === ids ? passada.trocas ?? [] : [], confrontos: [], acerto: null, cheio: null };
       if (!luta.length || !advs.length) { this.guardarAnalise(c.id, r); return r; }
       const geral = banca(advs);
       const base = unidades(luta.map((x) => x.entrada), luta.map((x) => x.casa));
@@ -290,17 +240,9 @@ class Pvp extends EventEmitter {
       const soma = advs.map(() => [0, 0]);
       hoje.pl.forEach((v, k) => { const x = soma[geral.dono[k % geral.bs.length]]; x[0] += v; x[1]++; });
       r.confrontos = advs.map((a, i) => ({ nick: a.nick, pontos: a.pontos, venci: a.venci, meus: a.meus, partidas: a.partidas, vitorias: a.vitorias, real: a.casas.length > 0, chance: soma[i][0] / soma[i][1], time: a.entradas.map((e) => ({ nome: nomeDe(e.especie), especie: e.especie, nivel: e.nivel, shiny: e.shiny })) }));
-      const comp = r.confrontos.filter((x) => x.meus === null || x.meus === luta.length); // só compara com partidas em que você lutou com o mesmo número de Pokémon
+      const comp = r.confrontos.filter((x) => x.partidas > 0 && x.venci !== null && (x.meus === null || x.meus === luta.length)); // só compara com partidas em que você lutou com o mesmo número de Pokémon
       if (comp.length) r.acerto = { certos: comp.filter((x) => (x.chance >= 0.5) === x.venci).length, de: comp.length };
       prog(0.05);
-
-      // Se há um preso no mercado, quanto valeria tê-lo de volta
-      const presos = time.filter((x) => !x.luta && x.entrada);
-      if (presos.length) {
-        const todos = [...luta, ...presos];
-        const [x] = await this.simulador.avaliar([unidades(todos.map((y) => y.entrada), todos.map((y) => y.casa))], N, 0, true, true);
-        r.cheio = { chance: x.s / N, ganho: diferenca(hoje.pl, x.pl) };
-      }
 
       // Melhor posição: procura contra uns times e confere contra outros
       const { BP } = carregar();
@@ -332,7 +274,6 @@ class Pvp extends EventEmitter {
         const [x, y] = await this.simulador.avaliar(muda ? [casas, novas] : [casas], 2400, 7e8, true);
         r.atual = { chance: x.s / 2400, margem: margemDe(x.pl) };
         pr.antes = pr.depois = r.atual.chance;
-        if (r.cheio) r.cheio.chance = Math.min(1, r.atual.chance + r.cheio.ganho.media);
         if (muda) {
           const dif = diferenca(x.pl, y.pl);
           Object.assign(pr, { melhorou: dif.media - dif.margem > 0, depois: y.s / 2400, ganho: dif.media, margem: dif.margem });
@@ -388,7 +329,7 @@ class Pvp extends EventEmitter {
   }
 
   // ---- Quem você mais enfrenta ----
-  rivais(id) { return this.comTime(id).filter((g) => g.partidas >= 2).sort((a, b) => b.partidas - a.partidas || b.em - a.em).slice(0, MAX_RIVAIS); }
+  rivais(id) { return this.comTime(id).filter((g) => g.partidas >= 2 || g.colado).sort((a, b) => b.partidas - a.partidas || b.em - a.em).slice(0, MAX_RIVAIS); }
   // A melhor posição contra cada um deles. Fica guardada: só refaz quando muda o seu time, a sua posição ou o time dele.
   async estudarRivais(c) {
     const luta = this.time(c)?.filter((x) => x.luta && x.entrada);
@@ -443,7 +384,7 @@ class Pvp extends EventEmitter {
       const time = this.time(c)?.filter((x) => x.luta && x.entrada);
       const advs = this.timesAdversarios(c.id);
       const e = entrada(ficha);
-      if (!time?.length || !advs.length) throw new Error('Preciso primeiro ler seu time e suas partidas de PvP nesta conta.');
+      if (!time?.length || !advs.length) throw new Error('Monte primeiro o seu time em PvP, Meu time.');
       if (!e) throw new Error('Não conheço esse Pokémon ainda.');
       const { bs } = banca(advs);
       const casas = time.map((x) => x.casa);
@@ -458,156 +399,26 @@ class Pvp extends EventEmitter {
     });
   }
 
-  // Muda a posição no jogo. Na fila o jogo não atualiza o time: então sai, muda, confere e volta. Se já estava fora, continua fora.
-  async aplicar(c, casas, ids = null) {
-    if (this.mexendo.has(c.id)) return { ok: false, motivo: 'Já estou mudando a posição desta conta.' };
-    this.mexendo.add(c.id);
-    const d = this.de(c.id);
-    const t0 = Date.now();
-    let saiu = false;
-    let r = { ok: false, motivo: 'O jogo não aceitou a posição nova. Tente de novo em um minuto.' };
-    try {
-      for (let i = 0; i < 3 && !r.ok; i++) {
-        const m = await c.pvpInfo({ prioridade: 0 });
-        this.info.set(c.id, m);
-        if (m.fila?.na) {
-          // anota antes de sair: se o programa fechar ou a internet cair no meio, ele volta para a fila depois
-          if (!d.voltar) { d.voltar = { em: Date.now(), auto: !!c.estado?.pvpAutoFila }; this.salvar(); }
-          saiu = true;
-          c.autoFilaCaiu = false;
-          await c.sairDaFila().catch((err) => { if (err.codigo !== 'sem-resposta') throw err; });
-          const n = await c.pvpInfo({ prioridade: 0 });
-          this.info.set(c.id, n);
-          if (n.fila?.na) { r = { ok: false, motivo: 'O jogo não deixou sair da fila agora. A posição continua a mesma.' }; continue; }
-        }
-        r = await this.gravar(c, this.info.get(c.id), casas, ids);
-        if (r.recusou) break;
-      }
-    } catch (err) {
-      if (!err.codigo) throw err;
-      r = { ok: false, motivo: err.codigo === 'sem-conexao' ? 'A conexão caiu no meio.' : 'O jogo não respondeu.' };
-    } finally {
-      if (d.voltar) { r.voltou = await this.voltarParaFila(c).catch(() => false); r.fora = Date.now() - t0; } else if (saiu) r.voltou = true;
-      this.mexendo.delete(c.id);
-    }
-    if (r.ok) { d.mudouEm = c.agoraServidor(); this.posicaoAplicada(c.id); this.salvar(); }
-    this.emit('mudou');
-    return r;
-  }
-  async gravar(c, m, casas, ids = null) {
-    if (ids) { // time novo: só com Pokémon que estão nesta conta, e todos com casa
-      const tem = new Set((c.estado?.pokemons ?? []).map((p) => p.id));
-      if (!ids.length || ids.length > 5 || new Set(ids).size !== ids.length || !ids.every((id) => tem.has(id) && Number.isInteger(casas[id]))) return { ok: false, recusou: true, motivo: 'Um dos Pokémon desse time não está mais nesta conta. Meça a força de novo.' };
-      m = { ...m, time: ids };
-    }
-    const novas = { ...m.casas };
-    for (const id of m.time) if (Number.isInteger(casas[id])) novas[id] = casas[id];
-    const usadas = m.time.map((id) => novas[id]);
-    if (new Set(usadas).size !== usadas.length) { // quem está fora da luta cede a casa
-      const pedidas = new Set(m.time.filter((id) => Number.isInteger(casas[id])).map((id) => casas[id]));
-      for (const id of m.time) if (!Number.isInteger(casas[id]) && pedidas.has(novas[id])) novas[id] = [...Array(30).keys()].find((k) => !pedidas.has(k) && !Object.values(novas).includes(k));
-    }
-    try { await c.pedir({ t: 'pvp.time.salvar', pokemonIds: m.time, casas: Object.fromEntries(m.time.map((id) => [id, novas[id]])) }, (x) => x.t === 'pvp' && !x.ficha, { prioridade: 0, prazoMs: 6000 }); } catch (err) { if (err.codigo === 'jogo') return { ok: false, recusou: true, motivo: `O jogo recusou: ${err.message}` }; if (err.codigo !== 'sem-resposta') throw err; }
-    const n = await c.pvpInfo({ prioridade: 0 });
-    this.info.set(c.id, n);
-    const ok = m.time.filter((id) => Number.isInteger(casas[id])).every((id) => Number(n.casas?.[id]) === casas[id]) && (!ids || ids.every((id) => (n.time ?? []).includes(id)));
-    return ok ? { ok: true } : { ok: false, motivo: 'O jogo não aceitou a posição nova. Tente de novo em um minuto.' };
-  }
 
-  // Entra de novo na fila, respeitando a espera que o jogo pede entre partidas, e religa a fila automática se ela estava ligada
-  async voltarParaFila(c) {
-    const d = this.de(c.id);
-    let na = false;
-    for (let i = 0; i < 5 && !na && c.conectada; i++) {
-      const falta = (c.filaPvp?.livreEm ?? 0) - Date.now();
-      if (falta > 0) await espera(Math.min(falta, 65e3) + 300);
-      if (c.filaPvp?.na) { na = true; break; }
-      try { na = (await c.entrarNaFila()).ok; } catch (err) { if (err.codigo === 'sem-conexao') return false; }
-      if (!na) { const m = await c.pvpInfo({ prioridade: 0 }).catch(() => null); if (m) { this.info.set(c.id, m); na = !!m.fila?.na; } }
-      if (!na) await espera(this.tempos.folga);
-    }
-    if (!na) return false;
-    const m = this.info.get(c.id);
-    if (m) this.info.set(c.id, { ...m, fila: { ...m.fila, na: true } });
-    if (d.voltar?.auto) { // o jogo conta em seguida se a fila automática caiu; o estado da conta chega a cada 1,5 s
-      const ate = Date.now() + this.tempos.conferirAuto;
-      while (Date.now() < ate && c.conectada && !c.autoFilaCaiu && c.estado?.pvpAutoFila !== false) await espera(50);
-      if (c.conectada && (c.autoFilaCaiu || c.estado?.pvpAutoFila === false)) { c.religarAutoFila(); c.autoFilaCaiu = false; }
-    }
-    delete d.voltar;
-    this.salvar();
-    return true;
-  }
-  // A volta falhou (internet, programa fechado): tenta de minuto em minuto e desiste depois de 15
-  async insistirNaFila(c) {
-    const v = this.de(c.id).voltar;
-    if (Date.now() - v.em > VOLTAR_ATE) {
-      delete this.de(c.id).voltar;
-      this.salvar();
-      this.emit('aviso', { tipo: 'atencao', texto: `Não consegui voltar para a fila do PvP na conta ${this.rotulo(c.id)}. Entre de novo pelo jogo.` });
-      return;
-    }
-    if (Date.now() < (v.tentarEm ?? 0)) return;
-    v.tentarEm = Date.now() + 60e3;
-    this.mexendo.add(c.id);
-    try { await this.voltarParaFila(c); } finally { this.mexendo.delete(c.id); }
-  }
 
-  // Está na hora de conferir a posição? Só com partida nova, ou se o time mudou.
-  vencido(c) {
-    if (!this.info.has(c.id) || this.mexendo.has(c.id) || this.timesAdversarios(c.id).length < MIN_ADVERSARIOS) return false;
-    const v = this.de(c.id).verificado;
-    if (!v) return true;
-    if (v.time !== (this.time(c) ?? []).map((x) => x.id).sort().join()) return true;
-    const novas = this.partidas(c.id).filter((p) => p.em > v.ultima).length + (this.vistas.get(c.id) ?? 0);
-    const { modo, n } = this.cfg.cada ?? PADRAO.cada;
-    return novas > 0 && (modo === 'partidas' ? novas >= n : Date.now() - v.em >= n * 60e3);
-  }
-  async ajustarSozinho(c) {
-    const d = this.de(c.id);
-    await this.coletar(c);
-    const primeira = !d.verificado; // a primeira é a rápida; a completa vem na próxima e depois uma vez por hora
-    d.verificado = { em: Date.now(), ultima: this.partidas(c.id)[0]?.em ?? 0, time: (this.time(c) ?? []).map((x) => x.id).sort().join() };
-    const r = await this.analisar(c, { leve: primeira || Date.now() - (d.completaEm ?? 0) < this.tempos.completa });
-    const p = r.posicao;
-    const nota = { em: Date.now(), antes: p?.antes ?? r.atual?.chance ?? null, mudou: false };
-    if (this.cfg.ajusteAuto && p?.melhorou && p.ganho * 100 >= this.cfg.ganhoMin) {
-      const a = await this.aplicar(c, p.casas);
-      Object.assign(nota, { mudou: a.ok, depois: p.depois, pecas: p.mudancas.map((x) => x.nome), fora: a.fora ?? 0, voltou: a.voltou ?? null, motivo: a.ok ? '' : a.motivo });
-      const fila = a.voltou ? ' De volta na fila.' : a.voltou === false ? ' Ainda não consegui voltar para a fila; continuo tentando.' : '';
-      this.emit('aviso', a.ok ? { tipo: 'pvp', texto: `${this.rotulo(c.id)}: posição do PvP mudou, de ${pct(p.antes)} para ${pct(p.depois)} na simulação.${fila}` } : { tipo: 'atencao', texto: `Não consegui ajustar a posição do PvP na conta ${this.rotulo(c.id)}. ${a.motivo}${fila}` });
-    }
-    d.diario = [nota, ...(d.diario ?? [])].slice(0, 60);
-    this.salvar();
-    await this.estudarRivais(c).catch((err) => { if (!/Já estou calculando/.test(err.message)) throw err; });
-  }
 
-  // Vitórias desde a última mudança de posição, para ver se ela ajudou de verdade
-  desde(id) {
-    const em = this.de(id).mudouEm;
-    if (!em) return null;
-    const ps = this.partidas(id).filter((p) => p.em > em);
-    return { em, partidas: ps.length, vitorias: ps.filter((p) => p.venci).length };
+  // De onde vêm os adversários desta conta, para a tela dizer sem enrolar
+  fonteDosTimes(id) {
+    const l = this.comTime(id);
+    return { times: l.length, seus: this.vistos(id).length, colados: this.colados().length, comuns: l.filter((g) => g.comum).length, ultimo: Math.max(0, ...this.partidas(id).slice(0, 1).map((p) => p.em)) || null };
   }
-  resumo() {
+  resumoDa(c) {
+    const ps = this.partidas(c.id);
     return {
-      ocupado: this.ocupado,
-      contas: this.contas().filter((c) => c.conectada && c.estado).map((c) => {
-        const m = this.info.get(c.id);
-        const ps = this.partidas(c.id);
-        return { conta: c.id, lido: !!m, rank: m?.rank ?? null, posicao: m?.posicao ?? null, naFila: c.filaPvp?.na ?? !!m?.fila?.na, autoFila: !!c.estado?.pvpAutoFila, mexendo: this.mexendo.has(c.id), desde: this.desde(c.id), ultimo: this.de(c.id).ultimo ?? null, diario: (this.de(c.id).diario ?? []).slice(0, 12), verificado: this.de(c.id).verificado?.em ?? null,
-          rivais: this.rivais(c.id).map((g) => { const x = this.de(c.id).rivais?.[g.nick]; return { nick: g.nick, partidas: g.partidas, vitorias: g.vitorias, em: g.em, pontos: g.pontos, real: g.casas.length > 0, time: g.entradas.map((e, i) => ({ nome: nomeDe(e.especie), especie: e.especie, shiny: !!e.shiny, nivel: e.nivel, casa: g.casas[0]?.[i] ?? null })), chance: x?.chance ?? null, melhor: x?.melhor ?? null, geral: x?.geral ?? null }; }),
-          time: (this.time(c) ?? []).map((x) => ({ id: x.id, casa: x.casa, nome: x.ficha?.nome ?? null, especie: x.ficha?.speciesId ?? null, shiny: !!x.ficha?.shiny, nivel: x.ficha?.level ?? null, luta: x.luta, anuncio: x.anuncio })),
-          ultimaPartida: ps[0]?.em ?? null, partidas: ps.length, times: this.timesAdversarios(c.id).length, minimo: MIN_ADVERSARIOS, vitorias: ps.filter((p) => p.venci).length, analise: this.analiseDe(c), forca: this.forcaDe(c), ideal: this.de(c.id).ideal ?? null, porNivel: this.porNivel(c), zmoves: this.zmovesDe(c), resultados: this.resultados(c.id) };
-      }),
+      conta: c.id, fonte: this.fonteDosTimes(c.id),
+      rivais: this.rivais(c.id).map((g) => { const x = this.de(c.id).rivais?.[g.nick]; return { nick: g.nick, colado: !!g.colado, partidas: g.partidas, vitorias: g.vitorias, em: g.em, pontos: g.pontos, real: g.casas.length > 0, time: g.entradas.map((e, i) => ({ nome: nomeDe(e.especie), especie: e.especie, shiny: !!e.shiny, nivel: e.nivel, casa: g.casas[0]?.[i] ?? null })), chance: x?.chance ?? null, melhor: x?.melhor ?? null, geral: x?.geral ?? null }; }),
+      time: (this.time(c) ?? []).map((x) => ({ id: x.id, casa: x.casa, nome: x.ficha?.nome ?? null, especie: x.ficha?.speciesId ?? null, shiny: !!x.ficha?.shiny, nivel: x.ficha?.level ?? null, luta: x.luta })),
+      partidas: ps.length, vitorias: ps.filter((p) => p.venci).length, ultimaPartida: ps[0]?.em ?? null, minimo: MIN_ADVERSARIOS,
+      analise: this.analiseDe(c), forca: this.forcaDe(c), formacoes: this.formacoesDe(c), rodizio: this.rodizioDe(c), ideal: this.idealDe(c), porNivel: this.porNivel(c), zmoves: this.zmovesDe(c), resultados: ps.length ? this.resultados(c.id) : null,
     };
   }
 }
 
-Object.assign(Pvp.prototype, METODOS, require('./pvp-rival').METODOS, require('./pvp-jogador').METODOS, require('./pvp-zmove').METODOS, { bancaDe: banca, diferenca, subir, variadas });
+Object.assign(Pvp.prototype, METODOS, require('./pvp-rival').METODOS, require('./pvp-adversarios').METODOS, require('./pvp-zmove').METODOS, require('./pvp-rodizio').METODOS, require('./pvp-formacoes').METODOS, { bancaDe: banca, diferenca, subir, variadas });
 
-const pct = (v) => `${Math.round(v * 100)}%`;
-const CAMPOS = ['id', 'speciesId', 'nome', 'level', 'quality', 'potencia', 'shiny', 'ivs', 'refino', 'tmElemental', 'tmFisico', 'tmAoe', 'zmoveInicial', 'desmoralizado'];
-const compacta = (p) => (p && p.speciesId && p.ivs ? Object.fromEntries(CAMPOS.filter((k) => p[k] !== undefined && p[k] !== null).map((k) => [k, p[k]])) : null);
-
-module.exports = { Pvp, Simulador, banca, casasDaFita, PADRAO, MIN_ADVERSARIOS };
+module.exports = { Pvp, Simulador, banca, espelhar, MIN_ADVERSARIOS };

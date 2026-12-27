@@ -5,6 +5,8 @@
   'use strict';
   const KEYS = ['hp', 'atk', 'def', 'spAtk', 'spDef', 'speed'];
   const SPECIES = new Map(root.PI_ESPECIES.map((e) => [e.id, e]));
+  // the reach the game team picked for a species travels with its base stats, so every caller of `alcance` sees it
+  for (const [reach, ids] of Object.entries(root.PI_ALCANCES || {})) for (const id of ids) if (SPECIES.has(id)) SPECIES.get(id).b.alc = Number(reach);
   const PASSIVE = new Map(Object.entries(root.PI_PASSIVAS || {}).flatMap(([p, ids]) => ids.map((id) => [id, p])));
   const OUTLAND_PREFIXES = ['Brave ', 'Tribal ', 'Ancient ', 'War ', 'Furious ', 'Charged ', 'Magnetic ', 'Evil ', 'Freezing ', 'Psy ', 'Heavy ', 'Milch-', 'Roll ', 'Hard ', 'Brute ', 'Enraged ', 'Dark ', 'Trickmaster ', 'Banshee ', 'Taekwondo ', 'Enigmatic ', 'Magma ', 'Toxic '];
 

@@ -1,0 +1,6 @@
+{
+  "name": "mrdeck-instalador",
+  "private": true,
+  "type": "module",
+  "dependencies": { "pe-library": "2.0.3", "resedit": "3.1.1" }
+}

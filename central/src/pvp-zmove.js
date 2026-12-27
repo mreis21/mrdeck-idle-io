@@ -25,7 +25,7 @@ const METODOS = {
   // sem nick: contra todos os times que você enfrenta. Com nick: contra um jogador só.
   async verZmoves(c, nick = null) {
     const luta = (this.time(c) ?? []).filter((x) => x.luta && x.entrada);
-    if (!luta.length) throw new Error('Esta conta não tem um time de PvP com Pokémon dentro dela.');
+    if (!luta.length) throw new Error('Monte primeiro o time desta conta.');
     const alvo = nick ? this.grupoDe(c.id, nick) : null;
     if (nick && !alvo) throw new Error('Não tenho mais o time desse adversário guardado.');
     const gs = alvo ? [{ ...alvo, copias: 1 }] : this.exigeAdversarios(c.id);

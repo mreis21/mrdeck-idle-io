@@ -8,7 +8,7 @@ part of the app and it is published next to the web page of the simulator (`THIR
 
 The PvP simulator (battle engine, board, species catalog, opponent data and interface) was written by **briaoAle** and is
 used under the MIT License. Source: <https://github.com/briaoAle/tools>, taken from the commit `6aa8ceb` of 17 December
-2026, which precedes `27ebfd2` ("Simulador sai do site"). It is kept as published, apart from removing the site navigation
+2026, which precedes `27ebfd2` ("Simulador sai do site"). Since 27 December 2026 it also follows the new targeting and reach rules of the game. Otherwise it is kept as published, apart from removing the site navigation
 and the changelog and donation scripts of the original website. The MIT License text of that code follows:
 
 ```
@@ -49,8 +49,8 @@ MIT License. Copyright (c) 2026 Robert Cristiano. The terms are the same MIT tex
 
 ## Tickelicia: BookIdle
 
-This program, MRdeck Idle IO, is a modified copy of BookIdle 1.0.21: new name, icon, theme and tabs, plus the added modules
-"Mercado" and "PvP". It is not an official BookIdle release. The original is at
+MRdeck Idle IO began as a modified copy of BookIdle 1.0.21. Since version 3.0 the program itself was rewritten and no BookIdle
+module remains in it; the installer still uses its executable and the libraries that come with it. It is not an official BookIdle release. The original is at
 [BookIdle](https://github.com/PatrickKenji/BookIdle-releases), under the MIT License:
 
 ```
@@ -76,3 +76,8 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Space Grotesk
+
+The font [Space Grotesk](https://github.com/floriankarsten/space-grotesk), Copyright 2020 The Space Grotesk Project Authors, is used under the
+[SIL Open Font License 1.1](https://openfontlicense.org). The font files keep their own copyright and license notices.

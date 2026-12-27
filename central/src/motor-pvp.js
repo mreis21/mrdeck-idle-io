@@ -4,7 +4,7 @@ const path = require('path');
 const vm = require('vm');
 
 const PASTA = path.join(__dirname, 'pvp-motor');
-const ARQUIVOS = ['catalogo/especies.js', 'catalogo/passivas.js', 'catalogo/pve-power.js', 'js/motor.js', 'js/tabuleiro.js', 'js/melhor-posicao.js', 'deck/units.js'];
+const ARQUIVOS = ['catalogo/especies.js', 'catalogo/alcances.js', 'catalogo/passivas.js', 'catalogo/pve-power.js', 'js/motor.js', 'js/tabuleiro.js', 'js/melhor-posicao.js', 'deck/units.js'];
 const STATS = ['hp', 'atk', 'def', 'spAtk', 'spDef', 'speed'];
 
 let cache = null;

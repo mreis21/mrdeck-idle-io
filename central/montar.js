@@ -1,10 +1,10 @@
-// node montar.js — junta o motor e as telas na pasta Central do BookIdle
+// node montar.js — junta o motor e as telas na pasta Central do programa
 const esbuild = require('esbuild');
 const fs = require('fs');
 const path = require('path');
-const DEST = path.join(__dirname, '..', 'src', 'IdleDeck.App', 'Central');
+const DEST = path.join(__dirname, '..', 'src', 'Central');
 const SRC = path.join(__dirname, 'src');
-const ENGINE = ['catalogo/especies.js', 'catalogo/passivas.js', 'catalogo/pve-power.js', 'js/motor.js', 'js/tabuleiro.js', 'js/melhor-posicao.js', 'deck/units.js'];
+const ENGINE = ['catalogo/especies.js', 'catalogo/alcances.js', 'catalogo/passivas.js', 'catalogo/pve-power.js', 'js/motor.js', 'js/tabuleiro.js', 'js/melhor-posicao.js', 'deck/units.js'];
 const calcos = {
   // relógio num processo à parte: página escondida não atrasa os prazos
   relogio: `(() => { if (typeof window === 'undefined') return; const w = new Worker(URL.createObjectURL(new Blob(["const m=new Map();onmessage=(e)=>{const [a,i,t]=e.data;if(a==='s')m.set(i,setTimeout(()=>{m.delete(i);postMessage(i)},t));else if(a==='i')m.set(i,setInterval(()=>postMessage(i),t));else{clearTimeout(m.get(i));clearInterval(m.get(i));m.delete(i)}}"])));
@@ -31,12 +31,12 @@ const plugin = { name: 'calcos', setup(b) {
   const comum = { bundle: true, format: 'iife', platform: 'browser', target: 'es2022', charset: 'utf8', plugins: [plugin], legalComments: 'none', define: { __dirname: '"/app"' } };
   await esbuild.build({ ...comum, entryPoints: [path.join(SRC, 'motor.js')], outfile: path.join(DEST, 'motor.js'), banner: { js: calcos.relogio } });
   await esbuild.build({ ...comum, entryPoints: [path.join(SRC, 'pvp-trabalho.js')], outfile: path.join(DEST, 'trabalho.js') });
-  fs.copyFileSync(path.join(SRC, 'ponte-pagina.js'), path.join(DEST, 'ponte.js'));
   for (const f of ['tela.html', 'tela.css']) fs.copyFileSync(path.join(SRC, f), path.join(DEST, f));
   // um arquivo só: o programa pode mandar a primeira mensagem antes de um segundo arquivo carregar
-  fs.writeFileSync(path.join(DEST, 'tela.js'), ['tela.js', 'tela-cartas.js', 'tela-zmove.js'].map((f) => fs.readFileSync(path.join(SRC, f), 'utf8')).join('\n'));
-  for (const f of ['SpaceGrotesk-Regular.ttf', 'SpaceGrotesk-Bold.ttf']) fs.copyFileSync(path.join(__dirname, '..', 'src', 'IdleDeck.App', 'Resources', 'Fonts', f), path.join(DEST, f));
+  fs.writeFileSync(path.join(DEST, 'tela.js'), ['tela-base.js', 'tela-cartas.js', 'tela-inicio.js', 'tela-meus.js', 'tela-mercado.js', 'tela-pvp.js', 'tela-zmove.js', 'tela-guia.js', 'tela.js'].map((f) => fs.readFileSync(path.join(SRC, f), 'utf8')).join('\n'));
+  for (const f of ['SpaceGrotesk-Regular.ttf', 'SpaceGrotesk-Bold.ttf']) fs.copyFileSync(path.join(__dirname, 'fontes', f), path.join(DEST, f));
+  for (const f of ['logo.png', 'energetico.png', 'pix.png']) fs.copyFileSync(path.join(__dirname, 'imagens', f), path.join(DEST, f));
   fs.writeFileSync(path.join(DEST, 'relogio.js'), 'setInterval(() => postMessage(0), 4000);');
-  fs.writeFileSync(path.join(DEST, 'motor.html'), '<!doctype html><meta charset="utf-8"><title>motor</title><script src="motor.js"></script>');
+  fs.writeFileSync(path.join(DEST, 'motor.html'), `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-eval'; worker-src 'self' blob:"><title>motor</title><script src="motor.js"></script>`);
   for (const f of fs.readdirSync(DEST)) console.log(f, fs.statSync(path.join(DEST, f)).size);
 })().catch((e) => { console.error(e.message); process.exit(1); });

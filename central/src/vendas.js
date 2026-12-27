@@ -1,14 +1,12 @@
-// Vendas feitas no jogo inteiro (o histórico geral do mercado), guardadas neste computador para calcular o preço justo.
-// O arquivo é um texto simples, uma venda por linha; vendas com mais de 21 dias saem sozinhas.
+// Vendas feitas no jogo inteiro, guardadas neste computador para calcular o preço justo. Entram pela planilha que você baixa no
+// próprio jogo (Tabela de preços → Exportar planilha). O arquivo é um texto simples, uma venda por linha; as de mais de 21 dias saem sozinhas.
 const fs = require('fs');
 const N = require('./nucleo-mercado');
 
 const MAX_DIAS = 21;
-const MAX_LINHAS = 60000;
+const MAX_LINHAS = { pokemon: 70000, itens: 40000 };
 
 const CAMPOS = ['id', 'e', 'l', 'n', 'p', 'q', 's', 'z', 'a', 'r', 'm', 'v', 'em', 'pid', 'iv'];
-const STATS = ['hp', 'atk', 'def', 'spAtk', 'spDef', 'speed'];
-const ivsDe = (f) => (f?.ivs && STATS.every((k) => f.ivs[k] >= 1) ? STATS.map((k) => Math.round(f.ivs[k])).join('.') : undefined);
 const encurtar = (v) => (v.nome !== undefined ? JSON.stringify(v) : JSON.stringify(CAMPOS.map((k) => (k === 'n' || k === 'q' ? Math.round(v[k] * 1000) / 1000 : v[k]))));
 const alongar = (a) => Object.fromEntries(CAMPOS.map((k, i) => [k, a[i]]));
 
@@ -53,35 +51,47 @@ class Vendas {
     return true;
   }
 
-  // Linhas como o jogo manda. Devolve quantas eram novas.
-  somar(linhas) {
+  // Vendas da planilha do jogo, que não traz o número de cada uma: a mesma venda pode vir em duas planilhas. Conta quantas iguais
+  // (mesmo minuto, mesmo Pokémon ou item, mesmo preço) já estão guardadas e só entra a diferença. Devolve quantas eram novas.
+  somarPlanilha(linhas) {
+    if (!linhas.length) return 0;
+    let de = Infinity; let ate = 0;
+    for (const v of linhas) { de = Math.min(de, v.em); ate = Math.max(ate, v.em); }
+    const chave = (v) => `${Math.floor(v.em / 60e3)}|${v.nome !== undefined ? `${v.nome}|${v.q}` : `${v.e}|${v.l}|${Math.round(v.n * 100)}`}|${v.m}|${v.v}`;
+    const tem = new Map();
+    const olha = (v) => { if (v.em >= de - 60e3 && v.em <= ate + 60e3) { const k = chave(v); tem.set(k, (tem.get(k) ?? 0) + 1); } };
+    this.itens.forEach(olha);
+    for (const a of this.porEspecie.values()) a.forEach(olha);
+    const conta = new Map();
     let novas = 0;
-    for (const l of Array.isArray(linhas) ? linhas : []) {
-      const bruto = Number(l?.bruto);
-      const em = typeof l?.em === 'number' ? l.em : Date.parse(l?.em);
-      if (!l?.id || !(bruto > 0) || !(em > 0)) continue;
-      const base = { id: l.id, m: l.moeda === 'orb' ? 'orb' : 'gold', v: bruto, em };
-      if (l.ficha) novas += this.guardar(N.deFicha(l.ficha, { ...base, pid: l.pokemonId ?? l.ficha.id ?? null, iv: ivsDe(l.ficha) })) ? 1 : 0;
-      else {
-        const x = /^\s*([\d.]+)\s*[×x]\s+(.+)$/.exec(String(l.descricao ?? ''));
-        if (x) novas += this.guardar({ ...base, nome: x[2].trim(), q: Number(x[1].replace(/\./g, '')) || 1 }) ? 1 : 0;
-      }
+    for (const v of linhas) {
+      const k = chave(v);
+      const n = (conta.get(k) ?? 0) + 1;
+      conta.set(k, n);
+      if (n <= (tem.get(k) ?? 0)) continue;
+      novas += this.guardar({ ...v, id: `p:${k}:${n}` }) ? 1 : 0;
     }
     if (novas) this.sujo = true;
     return novas;
   }
+  // De quando até quando vão as vendas guardadas
+  periodo() {
+    let de = Infinity; let ate = 0; let pokemon = 0;
+    for (const a of this.porEspecie.values()) for (const v of a) { pokemon++; if (v.em < de) de = v.em; if (v.em > ate) ate = v.em; }
+    let itens = 0; let itensAte = 0;
+    for (const v of this.itens) { itens++; if (v.em > itensAte) itensAte = v.em; }
+    return { de: pokemon ? de : null, ate: ate || null, itensAte: itensAte || null, pokemon, itens };
+  }
 
   daEspecie(e) { return this.porEspecie.get(Number(e)) ?? []; }
   total() { return this.ids.size; }
-  marcarLido(chave) { this.lidoEm[chave] = Date.now(); this.sujo = true; }
-  idade(chave) { return Date.now() - (this.lidoEm[chave] ?? 0); }
 
   salvar() {
     if (!this.sujo) return;
     this.sujo = false;
     const limite = Date.now() - MAX_DIAS * N.DIA_MS;
-    let linhas = [...this.porEspecie.values()].flat().concat(this.itens).filter((v) => v.em > limite);
-    if (linhas.length > MAX_LINHAS) linhas = linhas.sort((a, b) => b.em - a.em).slice(0, MAX_LINHAS);
+    const novas = (l, n) => { const x = l.filter((v) => v.em > limite); return x.length > n ? x.sort((a, b) => b.em - a.em).slice(0, n) : x; };
+    const linhas = novas([...this.porEspecie.values()].flat(), MAX_LINHAS.pokemon).concat(novas(this.itens, MAX_LINHAS.itens));
     const tmp = `${this.arquivo}.tmp`;
     try {
       fs.writeFileSync(tmp, linhas.map(encurtar).concat(JSON.stringify({ lido: this.lidoEm })).join('\n'));

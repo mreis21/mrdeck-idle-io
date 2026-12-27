@@ -4,6 +4,6 @@ obj/
 *.user
 node_modules/
 instalador/pacote/
-instalador/*.exe
-src/IdleDeck.App/Central/
+*.exe
+src/Central/
 NuGet.Config

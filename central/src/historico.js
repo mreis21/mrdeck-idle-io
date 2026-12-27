@@ -1,5 +1,5 @@
 // Compras e vendas das SUAS contas no mercado, guardadas neste computador, e o lucro por período.
-//   - vem do histórico que o próprio jogo mostra a cada conta, mais as compras confirmadas que a Central viu acontecer;
+//   - entram pela planilha de preços do jogo, nas linhas em que o vendedor ou o comprador é uma conta sua, ou anotadas por você;
 //   - lucro de revenda = o que entrou (já sem a taxa) menos o que você pagou pela mesma coisa;
 //   - o que foi vendido sem compra no mercado (capturado, caçado) aparece como venda, separado do lucro de revenda.
 const fs = require('fs');
@@ -8,89 +8,52 @@ const N = require('./nucleo-mercado');
 const MAX_DIAS = 100;
 const MAX_LINHAS = 20000;
 const PERTO_MS = 5 * 60e3;
-const instante = (v) => (typeof v === 'number' ? v : Date.parse(v));
-const itemDe = (d) => { const x = /^\s*([\d.]+)\s*[×x]\s+(.+)$/.exec(String(d ?? '')); return x ? { qtd: Number(x[1].replace(/\./g, '')) || 1, nome: x[2].trim() } : null; };
-
-// O jogo diz de que lado a conta estava de mais de um jeito possível: usa o que vier e, sem nada, a taxa (só quem vende paga)
-function ladoDe(l, nick) {
-  const eu = String(nick ?? '').toLowerCase();
-  const nome = (v) => String(typeof v === 'object' && v ? v.nick ?? v.nome ?? '' : v ?? '').toLowerCase();
-  const txt = [l.lado, l.papel, l.op, l.operacao, l.acao, l.sentido, l.evento, l.k, l.direcao].filter((x) => typeof x === 'string').join(' ').toLowerCase();
-  if (/compr|buy/.test(txt)) return 'compra';
-  if (/vend|sell|sold/.test(txt)) return 'venda';
-  for (const k of ['vendi', 'souVendedor', 'venda']) if (typeof l[k] === 'boolean') return l[k] ? 'venda' : 'compra';
-  for (const k of ['comprei', 'souComprador', 'compra']) if (typeof l[k] === 'boolean') return l[k] ? 'compra' : 'venda';
-  if (eu && nome(l.vendedor) === eu) return 'venda';
-  if (eu && nome(l.comprador) === eu) return 'compra';
-  if (l.valor !== undefined && l.valor !== null) return Number(l.valor) >= 0 && Number(l.valor) < Number(l.bruto) ? 'venda' : 'compra';
-  return null;
-}
-
 class Historico {
   constructor(arquivo) {
     this.arquivo = arquivo;
     this.linhas = [];
     this.ids = new Set();
-    this.lidoTudo = {}; // conta -> já foi até o começo do histórico
     this.sujo = false;
     try {
       const d = JSON.parse(fs.readFileSync(arquivo, 'utf8'));
       const limite = Date.now() - MAX_DIAS * N.DIA_MS;
       for (const l of d.linhas ?? []) if (l.em > limite) { this.linhas.push(l); this.ids.add(l.id); }
-      this.lidoTudo = d.lidoTudo ?? {};
     } catch { /* primeira vez */ }
   }
 
-  // Linhas do histórico do jogo. Devolve quantas eram novas.
-  somar(conta, nick, linhas, regras) {
+  // Linhas suas achadas na planilha. A mesma venda pode já estar aqui (de outra planilha ou do MRdeck antigo): conta, lado, moeda,
+  // valor e minuto iguais. Devolve quantas eram novas.
+  somarPlanilha(linhas) {
+    const chave = (l) => `${l.conta}|${l.lado}|${l.moeda}|${l.bruto}|${l.qtd}|${Math.floor(l.em / 60e3)}`;
+    const tem = new Map();
+    for (const l of this.linhas) { const k = chave(l); const a = tem.get(k); if (a) a.push(l); else tem.set(k, [l]); }
     let novas = 0;
-    for (const l of Array.isArray(linhas) ? linhas : []) {
-      const bruto = Number(l?.bruto ?? l?.total);
-      const em = instante(l?.em);
-      if (!l?.id || !(bruto > 0) || !(em > 0)) continue;
-      const lado = ladoDe(l, nick);
-      if (!lado) continue;
-      const id = `${conta}:${lado[0]}:${l.id}`;
-      if (this.ids.has(id)) continue;
-      const it = l.ficha ? null : itemDe(l.descricao);
-      const moeda = l.moeda === 'orb' ? 'orb' : 'gold';
-      const r = { id, conta, em, lado, tipo: l.ficha || l.pokemonId ? 'pokemon' : 'item', nome: l.ficha?.nome ?? it?.nome ?? String(l.descricao ?? 'Item').slice(0, 60), qtd: it?.qtd ?? (Number(l.qtd) || 1), moeda, bruto,
-        valor: lado === 'venda' ? Number(l.valor) > 0 ? Number(l.valor) : N.liquido(bruto, moeda, N.regrasPara(l.tipo ?? (l.pokemonId || l.ficha ? 'pokemon' : 'item'), regras)) : bruto, pid: Number(l.pokemonId ?? l.ficha?.id) || null, nivel: Number(l.ficha?.level) || null };
-      if (lado === 'compra') this.linhas = this.linhas.filter((x) => { const igual = x.visto && x.conta === conta && x.moeda === moeda && x.bruto === bruto && Math.abs(x.em - em) < PERTO_MS; if (igual) this.ids.delete(x.id); return !igual; });
-      this.linhas.push(r);
+    for (const l of linhas) {
+      const k = chave(l);
+      // a compra que o MRdeck antigo viu na hora podia cair no minuto vizinho
+      const igual = tem.get(k)?.pop() ?? this.linhas.find((x) => x.visto && x.lado === l.lado && x.conta === l.conta && x.moeda === l.moeda && x.bruto === l.bruto && Math.abs(x.em - l.em) < PERTO_MS && !x.casada);
+      if (igual) { if (igual.visto) igual.casada = 1; igual.fp ??= l.pid; igual.nivel ??= l.nivel; if (/ Nv \d+$/.test(igual.nome)) igual.nome = l.nome; this.sujo = true; this.cache = null; continue; }
+      const id = `${l.conta}:p:${k}:${this.linhas.length}`;
+      this.linhas.push({ ...l, id, fp: l.pid, pid: null });
       this.ids.add(id);
       novas++;
     }
     if (novas) this.arrumar();
     return novas;
   }
-
-  // Compra que a Central viu o jogo confirmar (feita por ela, pelo Sniper ou por você), para o caso de o histórico do jogo não trazer compras
-  somarCompra(conta, e, agora = Date.now()) {
-    const bruto = Number(e.total);
-    if (!(bruto > 0)) return false;
-    const moeda = e.moeda === 'orb' ? 'orb' : 'gold';
-    if (this.linhas.some((x) => x.lado === 'compra' && x.conta === conta && x.moeda === moeda && x.bruto === bruto && Math.abs(x.em - agora) < (x.visto ? 1500 : PERTO_MS))) return false;
-    const it = itemDe(e.descricao);
-    const id = `${conta}:v:${agora}:${bruto}`;
-    this.linhas.push({ id, conta, em: agora, lado: 'compra', tipo: it && !e.pid ? 'item' : 'pokemon', nome: e.nome ?? it?.nome ?? String(e.descricao ?? 'Compra').slice(0, 60), qtd: it?.qtd ?? 1, moeda, bruto, valor: bruto, pid: e.pid ?? null, nivel: e.nivel ?? null, visto: 1 });
+  // Uma compra ou venda anotada por você
+  anotar({ conta, lado, tipo = 'pokemon', nome, moeda, bruto, qtd = 1, nivel = null, em = Date.now() }) {
+    bruto = Math.round(Number(bruto));
+    if (!String(nome ?? '').trim()) throw new Error('Diga o que foi comprado ou vendido.');
+    if (!(bruto > 0)) throw new Error('Diga o valor total.');
+    moeda = moeda === 'orb' ? 'orb' : 'gold';
+    lado = lado === 'venda' ? 'venda' : 'compra';
+    const id = `${conta}:m:${em}:${bruto}`;
+    this.linhas.push({ id, conta: Number(conta), em, lado, tipo: tipo === 'item' ? 'item' : 'pokemon', nome: String(nome).trim().slice(0, 60), qtd: Math.max(1, Math.round(Number(qtd)) || 1), moeda, bruto, valor: lado === 'venda' ? N.liquido(bruto, moeda, N.regrasPara(tipo)) : bruto, pid: null, nivel: Number(nivel) || null, meu: 1 });
     this.ids.add(id);
     this.arrumar();
-    return true;
   }
-
-  // A Central sabe qual Pokémon comprou: completa a linha que veio do aviso do jogo (ou cria uma)
-  completar(conta, { moeda, bruto, pid, nome, nivel, tipo, qtd }, em = Date.now()) {
-    const l = [...this.linhas].reverse().find((x) => x.lado === 'compra' && x.conta === conta && x.moeda === moeda && x.bruto === bruto && Math.abs(x.em - em) < PERTO_MS && !(x.pid && pid && x.pid !== pid));
-    if (l) Object.assign(l, { pid: l.pid ?? pid ?? null, nome: nome ?? l.nome, nivel: l.nivel ?? nivel ?? null, tipo, qtd: qtd ?? l.qtd });
-    else {
-      const id = `${conta}:v:${em}:${bruto}`;
-      if (this.ids.has(id)) return;
-      this.linhas.push({ id, conta, em, lado: 'compra', tipo, nome, qtd: qtd ?? 1, moeda, bruto, valor: bruto, pid: pid ?? null, nivel: nivel ?? null, visto: 1 });
-      this.ids.add(id);
-    }
-    this.arrumar();
-  }
+  apagar(id) { this.linhas = this.linhas.filter((l) => l.id !== id); this.ids.delete(id); this.arrumar(); }
 
   arrumar() {
     this.linhas.sort((a, b) => a.em - b.em);
@@ -101,30 +64,33 @@ class Historico {
   salvar() {
     if (!this.sujo) return;
     this.sujo = false;
-    try { fs.writeFileSync(`${this.arquivo}.tmp`, JSON.stringify({ linhas: this.linhas, lidoTudo: this.lidoTudo })); fs.renameSync(`${this.arquivo}.tmp`, this.arquivo); } catch (err) { this.sujo = true; console.error('não foi possível salvar o histórico:', err.message); }
+    try { fs.writeFileSync(`${this.arquivo}.tmp`, JSON.stringify({ linhas: this.linhas })); fs.renameSync(`${this.arquivo}.tmp`, this.arquivo); } catch (err) { this.sujo = true; console.error('não foi possível salvar o histórico:', err.message); }
   }
 
-  // Liga cada venda ao que foi pago. Pokémon: pelo número dele. Item: a compra mais antiga ainda não vendida, na mesma conta e moeda.
+  // Liga cada venda ao que foi pago. Pokémon: pelo número dele, pelo nascimento (que a planilha mostra) ou, no que você anotou, pelo nome. Item: a compra mais antiga ainda não vendida, na mesma conta e moeda.
   // `cruzadas`: vendas em gemas de coisas compradas em coins; `cambio`: para as que a Central não acompanhou
   casar(diarias = new Map(), cruzadas = [], cambio = null) {
     const usadas = new Set();
     const porPid = new Map();
+    const porFp = new Map(); // nascimento -> compra ainda não vendida
+    const porNome = new Map();
+    const tira = (c) => { for (const m of [porPid, porFp, porNome]) for (const [k, v] of m) if (v === c) m.delete(k); };
+    const compraDe = (l) => porPid.get(l.pid) ?? porFp.get(l.fp) ?? (l.tipo === 'pokemon' && (l.meu || porNome.get(`${l.conta}|${l.nome}`)?.meu) ? porNome.get(`${l.conta}|${l.nome}`) : undefined);
     const lotes = new Map();
     const out = [];
     for (const l of this.linhas) {
       const x = { ...l };
       if (l.lado === 'compra') {
-        if (l.pid) porPid.set(l.pid, l);
-        else { const k = `${l.conta}|${l.moeda}|${l.nome}`; const a = lotes.get(k); const lote = { resta: l.qtd, un: l.bruto / l.qtd }; if (a) a.push(lote); else lotes.set(k, [lote]); }
-      } else if (l.pid && porPid.has(l.pid)) {
-        const c = porPid.get(l.pid);
-        porPid.delete(l.pid);
+        if (l.tipo === 'pokemon') { if (l.pid) porPid.set(l.pid, l); if (l.fp) porFp.set(l.fp, l); porNome.set(`${l.conta}|${l.nome}`, l); } else { const k = `${l.conta}|${l.moeda}|${l.nome}`; const a = lotes.get(k); const lote = { resta: l.qtd, un: l.bruto / l.qtd }; if (a) a.push(lote); else lotes.set(k, [lote]); }
+      } else if (l.tipo === 'pokemon' && compraDe(l)) {
+        const c = compraDe(l);
+        tira(c);
         if (c.moeda === l.moeda) { x.custo = c.bruto + (l.moeda === 'gold' ? diarias.get(l.pid) ?? 0 : 0); x.lucro = l.valor - x.custo; } else if (c.moeda === 'gold') { // comprou em coins e vendeu em gemas
           const taxa = cruzadas.find((p) => p.pid === l.pid)?.cambio ?? cambio;
           x.custoCoins = c.bruto + (diarias.get(l.pid) ?? 0);
           if (taxa) x.lucro = l.valor - x.custoCoins / taxa;
         }
-      } else if (!l.pid) {
+      } else if (l.tipo !== 'pokemon') {
         const cr = l.moeda === 'orb' ? cruzadas.find((p) => p.tipo === 'item' && !usadas.has(p) && p.conta === l.conta && p.nome === l.nome && p.qtd === l.qtd && p.recebido === l.valor && Math.abs(p.vendidoEm - l.em) < 3600e3) : null;
         if (cr) {
           usadas.add(cr);
@@ -175,4 +141,4 @@ class Historico {
   }
 }
 
-module.exports = { Historico, ladoDe };
+module.exports = { Historico };

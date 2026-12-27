@@ -8,8 +8,9 @@
  const girar=(cx,cy)=>({cx:29-cx,cy:25-cy});
  const F0=[2,3,1,4,0,5],F1=[9,10,8,11,7,12,6,13],F2_MIOLO=[17,18,16,19],F2_LADOS=[15,20],F2_PONTAS=[14,21],F2=[...F2_MIOLO,...F2_LADOS,...F2_PONTAS],F3=[23,24,22,25],F4=[27,28,26,29];
  const PRIORIDADE={1:[...F0,...F1,...F2,...F3,...F4],2:[...F1,...F2,...F0,...F3,...F4],3:[...F2_MIOLO,...F3,...F2_LADOS,...F4,...F2_PONTAS,...F1,...F0],4:[...F3,...F2,...F4,...F1,...F0]};
- // Alcance (1 corpo a corpo, 2 a 4 a distância) pelos stats base: folga = SP.ATK − max(ATK, HP).
- function alcance(b){const f=b[3]-Math.max(b[1],b[0]);return f<=0?1:f<25?2:f<50?3:4;}
+ // Alcance (1 corpo a corpo, 2 a 4 a distância): o que a equipe do jogo escolheu para a espécie (vem na lista de stats como `alc`),
+ // ou, sem escolha, pelos stats base: folga = SP.ATK − max(ATK, HP).
+ function alcance(b){if(b.alc)return b.alc;const f=b[3]-Math.max(b[1],b[0]);return f<=0?1:f<25?2:f<50?3:4;}
  // Posição no mapa (cx, cy) da casa de um lado.
  function noMapa(casa,lado){const c=CASAS[casa];if(!c)return null;return lado===1?girar(c.cx,c.cy):{cx:c.cx,cy:c.cy};}
  // A casa do lado que fica na posição (cx, cy), ou null.

@@ -50,9 +50,9 @@ const METODOS = {
   // Nota de cada Pokémon e do time, o que mais ajudaria e o melhor time com o que há na conta
   async medirForca(c, { porHora = null } = {}) {
     const time = this.time(c);
-    if (!time) throw new Error('Ainda não li o PvP desta conta. Espere alguns segundos com ela conectada.');
+    if (!time) throw new Error('Monte primeiro o time desta conta.');
     const luta = time.filter((x) => x.luta && x.entrada);
-    if (!luta.length) throw new Error('Esta conta não tem um time de PvP com Pokémon dentro dela.');
+    if (!luta.length) throw new Error('Monte primeiro o time desta conta.');
     const gs = this.exigeAdversarios(c.id);
     return this.comVez(c.id, 'Medindo a força do seu time', async (prog) => {
       const pool = this.amostra(gs);
@@ -218,7 +218,7 @@ const METODOS = {
   // Entre várias ofertas, quais mais melhorariam o time. cands: [{ id, versoes: [entrada…] }]; mais de uma versão = formas em que ele pode virar
   async reforcos(c, cands) {
     const luta = this.time(c)?.filter((x) => x.luta && x.entrada);
-    if (!luta?.length) throw new Error('Preciso primeiro ler seu time de PvP nesta conta.');
+    if (!luta?.length) throw new Error('Monte primeiro o seu time em PvP, Meu time.');
     const gs = this.exigeAdversarios(c.id);
     return this.comVez(c.id, `Testando ${cands.length} ofertas no seu time`, async (prog) => {
       const casas = luta.map((x) => x.casa);

@@ -13,6 +13,10 @@ const L2000 = Math.log(2000);
 // Lugar dos IVs: enquanto não há vendas com IV suficientes, 10% de força vale 5% de preço; depois disso, quem manda são as vendas.
 const IV_PADRAO = 0.5;
 const IV_FIRMEZA = 3;
+// A planilha de preços do jogo não diz se o Pokémon tinha Z-Move, TM AoE ou refino. Enquanto faltarem vendas que digam, vale o que
+// foi medido em ~50 mil vendas com a ficha inteira (dezembro de 2026): por quanto cada um multiplica o preço, em logaritmo.
+const TM_MEDIDO = { gold: { z: 0, a: 0.6, r: 0.03, r8: 0 }, orb: { z: 0, a: 0.61, r: 0.013, r8: -0.09 } };
+const TM_FIRMEZA = 25;
 
 function tracos(x) {
   const l = Math.log(Math.max(20, x.l));
@@ -23,6 +27,8 @@ function tracos(x) {
     p5, Math.max(0, Math.min(4, x.p) - 1), x.s, x.z, x.a, r, Math.max(0, r - 8), x.s * (l - L100), p5 * (l - L100),
     p5 * (x.n - 4.4), p5 * Math.max(0, x.n - 4.8), p5 * Math.max(0, l - L700), p5 * Math.max(0, l - L2000), x.i || 0];
 }
+
+const PZ = 1 + 1 + NOS.length + 6 + 3; // onde começa o Z-Move na lista de traços
 
 function resolver(A, c) {
   const n = c.length;
@@ -40,7 +46,7 @@ function resolver(A, c) {
 }
 
 // Ajusta o modelo às vendas de uma moeda. Preços fora da curva (trocas combinadas, por exemplo) pesam menos.
-function ajustar(vendas, moeda, agora = Date.now()) {
+function ajustar(vendas, moeda, agora = Date.now(), tm = TM_MEDIDO[moeda]) {
   const vs = vendas.filter((v) => v.m === moeda && v.v > 1 && v.em <= agora);
   if (vs.length < 300) return null;
   const X = vs.map(tracos);
@@ -64,6 +70,7 @@ function ajustar(vendas, moeda, agora = Date.now()) {
       for (let a = 0; a < k; a++) { if (!x[a]) continue; const t = w[i] * x[a]; c[a] += t * yi; for (let d = 0; d <= a; d++) A[a][d] += t * x[d]; }
     }
     for (let a = 0; a < k; a++) { A[a][a] += a ? 2 : 1e-6; for (let d = 0; d < a; d++) A[d][a] = A[a][d]; }
+    if (tm) for (const [i, v] of [[PZ, tm.z], [PZ + 1, tm.a], [PZ + 2, tm.r], [PZ + 3, tm.r8]]) { A[i][i] += TM_FIRMEZA; c[i] += (TM_FIRMEZA + 2) * v; }
     A[k - 1][k - 1] += IV_FIRMEZA; c[k - 1] += (IV_FIRMEZA + 2) * IV_PADRAO;
     const novo = resolver(A, c);
     if (!novo) return null;
@@ -153,4 +160,4 @@ function precificar(modelo, alvo, vendas, agora = Date.now()) {
   return { justo, logo: baixo, baixo: Math.max(1, Math.min(baixo, Math.round(justo * Math.exp(-h)))), alto: Math.max(alto, Math.round(justo * Math.exp(h))), n: perto.length, soma, confianca, exemplos: perto.sort((a, b) => b[0] - a[0]).slice(0, 6).map((x) => x[1]) };
 }
 
-module.exports = { ajustar, precificar, passos, base, K };
+module.exports = { PZ, ajustar, precificar, passos, base, K };

@@ -27,9 +27,9 @@ function bateEm(tipo, time) {
 const METODOS = {
   lutadores(c) {
     const time = this.time(c);
-    if (!time) throw new Error('Ainda não li o PvP desta conta. Espere alguns segundos com ela conectada.');
+    if (!time) throw new Error('Monte primeiro o time desta conta.');
     const luta = time.filter((x) => x.luta && x.entrada);
-    if (!luta.length) throw new Error('Esta conta não tem um time de PvP com Pokémon dentro dela.');
+    if (!luta.length) throw new Error('Monte primeiro o time desta conta.');
     const minimo = Number(this.info.get(c.id)?.regras?.nivelMin) || 150;
     const teto = Number(c.estado.level) > 0 ? Number(c.estado.level) + FOLGA_TREINADOR : Infinity;
     const noTime = new Set(time.map((x) => x.id));
@@ -216,6 +216,10 @@ const METODOS = {
   },
 
   // O tipo que mais falta ao seu time contra todos os que você enfrenta
+  idealDe(c) {
+    const x = this.de(c.id).ideal;
+    return x ? { ...x, velho: x.time !== (this.time(c) ?? []).map((y) => `${y.id}:${y.casa}`).join() } : null;
+  },
   async verIdeal(c) {
     const { luta } = this.lutadores(c);
     const gs = this.exigeAdversarios(c.id);
