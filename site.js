@@ -40,7 +40,7 @@ const posTexto = (l) => (l.pos === null ? `+${l.limite}` : `${I(l.pos)}º${l.cer
 // ---- Cartas ----
 const figura = (x) => h('span.boneco.gr', { 'aria-hidden': 'true' }, h('span.sembo', { style: `background:linear-gradient(135deg, ${TIPOS[x.tipos[0]][1]} 50%, ${TIPOS[x.tipos[1] ?? x.tipos[0]][1]} 50%)` }, x.nome.replace(/^(Mega|Gigantamax|Alolan|Galarian|Hisuian) /, '').slice(0, 2)));
 function carta(x) {
-  return h('.carta', { class: `${x.p ? `p${x.p}` : ''} ${x.s ? 'shiny' : ''}` }, h('span.topo', null, h('span.lado', null, h('b.nt', { title: 'Nota do jogo' }, x.o ? dec(x.o, 1) : '–'), x.p ? h('span.pot', null, `P${x.p}`) : null, x.s ? h('span.brilho', { title: 'Shiny' }) : null), figura(x)),
+  return h('.carta', { class: `${x.p ? `p${x.p}` : ''} ${x.s ? 'shiny' : ''} ${x.g > 100 ? 'lenda' : ''}` }, h('span.topo', null, h('span.lado', null, h(`b.nt${x.g > 99 ? '.tres' : ''}`, null, String(x.g)), h('small.ger', null, x.g > 100 ? 'LENDA' : 'GERAL'), x.p ? h('span.pot', null, `P${x.p}`) : null, x.s ? h('span.brilho', { title: 'Shiny' }) : null), figura(x)),
     h('span.nomec', null, x.nome), h('span.tipos', null, x.tipos.map((t) => tipoChip(t, '.mini'))),
     x.ivs ? h('span.ivsc', null, x.ivs.map((v, i) => h('span', { class: v >= 27 ? 'bom' : v <= 8 ? 'ruim' : '', title: `IV de ${IVS_LONGO[i]}: ${v} de 32` }, h('b', null, String(v)), IVS[i]))) : h('span.semiv', null, 'IVs não mostrados'),
     h('span.pe', null, h('span', null, `Nv ${I(x.n)}`), x.q ? h('span', { title: 'Qualidade' }, `Q ${dec(x.q)}`) : null));
@@ -49,7 +49,7 @@ function carta(x) {
 function lugar(x, l, cls = '') {
   return h(`button.lugar${cls}`, { type: 'button', 'aria-label': `${posTexto(l)}, ${x.nome} de ${x.d ?? 'dono não mostrado'}. Ver detalhes`, onclick: () => abrir(x) }, carta(x),
     h('span.base', null, h('span.pos', { class: l.certa ? '' : 'talvez', title: l.certa ? null : 'Falta ler parte da lista: pode mudar' }, l.certa && l.pos <= 3 ? ico(l.pos) : null, posTexto(l)), h('span.dono', { title: x.d ?? '' }, x.d ?? 'dono não mostrado'),
-      h('b.med', { title: 'Poder no jogo' }, h('span.espada', { 'aria-hidden': 'true' }, '⚔'), ` ${I(x.w)}`), h('span.topd', null, selo(x)), h('span.dadosr', null, `Nv ${I(x.n)}`, h('i', { 'aria-hidden': 'true' }), `nota ${x.o ? dec(x.o) : '–'}`),
+      h('b.med', { title: 'Poder no jogo' }, h('span.espada', { 'aria-hidden': 'true' }, '⚔'), ` ${I(x.w)}`), h('span.topd', null, selo(x)), h('span.dadosr', null, `nota do jogo ${x.o ? dec(x.o) : '–'}`),
       h('span.valer', null, h('small', null, 'vale '), x.v ? [din(x.v), x.v[4] ? h('small.incerto', { title: 'Poucas vendas parecidas para comparar' }, ' incerto') : null] : h('small', null, 'sem base')),
       x.a ? h('span.venda', null, din(x.a), h('small', null, 'no RMT')) : h('span.venda.fora', null, h('small', null, 'fora do RMT'))));
 }
@@ -67,7 +67,7 @@ function abrir(x) {
   const d = $('#dlg'); deOnde = document.activeElement; const lin = (r, v) => h('.lin', null, h('span.fraco', null, r), h('span', null, v));
   d.replaceChildren(h('.verso', null, carta(x), h('.rkver', null, h('h1', { id: 'tit' }, x.nome, x.s ? ' Shiny' : ''),
     h('.lugs', null, x.lug.map((l) => h('a.lug', { class: l.certa && l.pos <= 5 ? `t${Math.min(l.pos, 4)}` : '', style: l.tipo ? `--cor:${TIPOS[l.tipo][1]}` : null, href: l.ir, onclick: () => d.close() }, h('b', null, l.certa ? ico(l.pos) : null, l.pos === null ? `+${l.limite}º` : `${I(l.pos)}º`), h('span', null, l.onde), h('small', { class: l.certa && l.pos <= 5 ? '' : 'fraco' }, l.certa ? (l.pos <= 5 ? 'Top 5' : 'certa') : 'pode mudar')))),
-    lin('Dono', x.d ? h('a', { href: `#treinador/${encodeURIComponent(x.d)}`, onclick: () => d.close() }, x.d) : 'não mostrado'), lin('Poder', `⚔ ${I(x.w)}`), lin('Nota do jogo', x.o ? `${dec(x.o)} de 10` : '–'), lin('Nível', I(x.n)), x.p ? lin('Potência', `P${x.p}${x.s ? ', shiny' : ''}`) : null, x.q ? lin('Qualidade', dec(x.q, 3)) : null, x.r ? lin('Refino', `+${x.r}`) : null, x.ivs ? lin('IVs', `soma ${x.ivs.reduce((a, b) => a + b, 0)} de 192`) : null,
+    lin('Dono', x.d ? h('a', { href: `#treinador/${encodeURIComponent(x.d)}`, onclick: () => d.close() }, x.d) : 'não mostrado'), lin('Nota geral', [h('b', { class: x.g > 100 ? 'lendat' : '' }, String(x.g)), x.g > 100 ? ' de lenda' : ' de 100']), lin('Poder', `⚔ ${I(x.w)}`), lin('Nota do jogo', x.o ? `${dec(x.o)} de 10` : '–'), lin('Nível', I(x.n)), x.p ? lin('Potência', `P${x.p}${x.s ? ', shiny' : ''}`) : null, x.q ? lin('Qualidade', dec(x.q, 3)) : null, x.r ? lin('Refino', `+${x.r}`) : null, x.ivs ? lin('IVs', `soma ${x.ivs.reduce((a, b) => a + b, 0)} de 192`) : null,
     lin('Vale perto de', x.v ? [din(x.v), h('small.fraco.bl', null, `de ${curto(x.v[2])} a ${curto(x.v[3])}${x.v[4] ? '. Incerto: quase não há vendas parecidas' : ''}`)] : 'sem vendas parecidas para comparar'),
     lin('No RMT', x.a ? [din(x.a), h('small.fraco.bl', null, `anúncio visto em ${data(x.a[2])}`)] : 'não estava à venda'),
     h('.linha', null, x.d ? h('button.forte', { type: 'button', onclick: () => { d.close(); location.hash = `treinador/${encodeURIComponent(x.d)}`; } }, 'Ver o treinador') : null, h('button', { type: 'button', onclick: () => d.close() }, 'Fechar')))));
@@ -79,12 +79,14 @@ const leitura = () => h('p.fraco.lida', null, `Dados lidos do jogo em ${data(D.e
 function inicio() {
   const n = L.length; const campeoes = Object.keys(TIPOS).filter((t) => porTipo.get(t)?.length && CERTO.t[t] >= 1).map((t) => [t, porTipo.get(t)[0]]);
   const passo = (icone, t, ...p) => h('.cartao.como', null, h('.icone', { 'aria-hidden': 'true' }, icone), h('h3', null, t), h('p', null, p));
-  return [h('section.capa', null, h('h1', null, 'Quem tem os Pokémon mais fortes do PokeIdle?'), h('p', null, `São ${I(n)} Pokémon e ${I(porDono.size)} treinadores no ranking, com o dono, a nota e quanto cada um vale.`),
+  return [h('section.capa', null, h('h1', null, 'Quem tem os Pokémon mais fortes do PokeIdle?'), h('p', null, `São ${I(n)} Pokémon e ${I(porDono.size)} treinadores no ranking, com o dono, a nota de 0 a 100 e quanto cada um vale.`),
     h('.linha', null, h('a.botao.forte', { href: '#geral' }, 'Ver o ranking'), h('a.botao', { href: '#treinadores' }, 'Achar um treinador')), h('p.autor', null, 'Criado por ', h('b', null, 'Mreis21'), ' com o MRdeck Idle IO'), h('p.contador')),
   h('section', null, h('h2', null, 'Os três mais fortes do servidor'), h('.podio', null, L.slice(0, 3).map((x, i) => lugar(x, x.lug[0], `.d${i + 1}`))), h('.centro', null, h('a.botao', { href: '#geral' }, 'Ver a lista completa')), leitura()),
   h('section', null, h('h2', null, 'Como ler as cartas'), h('.comos', null,
     passo('⚔', 'Poder', 'É a conta do jogo: nível × 10 × a força de nascimento. Quem tem mais poder fica na frente.'),
-    passo('7,4', 'Nota', 'Vai de 0 a 10 e também é do jogo. Olha só o nascimento: IVs, qualidade, potência e shiny. Não muda com o nível.'),
+    passo('99', 'Nota geral', 'É o número grande da carta, de 0 a 100, feito do poder. O 10º mais forte do servidor vale 100.'),
+    passo(h('span.lendat', null, '103'), 'Carta de lenda', 'Quem passa de 100 ganha a carta dourada. São os poucos que estão bem acima de todo o resto do servidor.'),
+    passo('7,4', 'Nota do jogo', 'Vai de 0 a 10 e olha só o nascimento: IVs, qualidade, potência e shiny. Não muda com o nível.'),
     passo(h('span.gema', null, '$'), 'Vale', 'É a estimativa do precificador do MRdeck, feita com vendas que já aconteceram. "Incerto" quer dizer que há poucas parecidas.'),
     passo('RMT', 'No RMT', 'É o preço que o dono pediu no jogo, na hora da leitura. Pode já ter sido vendido.')),
   h('.selos', null, [[1, '1º lugar', 'Coroa'], [2, '2º lugar', 'Medalha de prata'], [3, '3º lugar', 'Medalha de bronze'], [4, '4º e 5º', 'Selo Top 5']].map(([i, a, b]) => h('.seloe', null, ico(i), h('b', null, a), h('small.fraco', null, b)))),
@@ -108,7 +110,7 @@ function porPokemon(e) {
   const achar = (q) => { const n = limpa(q); if (!n) return; const y = todas.find((x) => limpa(x[0].nome) === n) ?? todas.find((x) => limpa(x[0].nome).includes(n)); if (y) location.hash = `pokemon/${y[0].e}`; else avisar(`Nenhum ${q} no ranking por enquanto.`); };
   const barra = h('.cartao.barraf', null, busca('Nome do Pokémon, ex.: Mega Charizard Y', l ? l[0].nome : '', nomes, achar), l ? h('a.volta', { href: '#pokemon' }, 'Ver todos os Pokémon') : null);
   if (l) return [...titulo(`Os ${l[0].nome} mais fortes`, `${plural(l.length, 'no ranking', 'no ranking')}, do maior poder para o menor.`), barra, leitura(), notaCerteza(CERTO.e[l[0].e] ?? 0, Math.min(l.length, 5)), listaDe(l, { especie: l[0].e }, CERTO.e[l[0].e] ?? 0, LIMITE.e)];
-  return [...titulo('Ranking por Pokémon', 'O mais forte de cada um. Clique para ver os outros.'), barra, h('.especies', null, todas.map((y) => { const x = y[0]; const certo = (CERTO.e[x.e] ?? 0) >= 1; return h('a.esp', { href: `#pokemon/${x.e}` }, figura(x), h('span', null, h('b', null, x.nome), h('small', null, certo ? ico(1) : null, x.d ?? 'dono não mostrado'), h('small.fraco', null, `⚔ ${I(x.w)}, ${plural(y.length, 'no ranking', 'no ranking')}`))); }))];
+  return [...titulo('Ranking por Pokémon', 'O mais forte de cada um. Clique para ver os outros.'), barra, h('.especies', null, todas.map((y) => { const x = y[0]; const certo = (CERTO.e[x.e] ?? 0) >= 1; return h('a.esp', { href: `#pokemon/${x.e}` }, figura(x), h('span', null, h('b', null, x.nome), h('small', null, certo ? ico(1) : null, x.d ?? 'dono não mostrado'), h('small.fraco', null, `nota ${x.g}, ⚔ ${I(x.w)}, ${plural(y.length, 'no ranking', 'no ranking')}`))); }))];
 }
 let PLACAR = null;
 function placar() {
@@ -118,7 +120,7 @@ function treinadores() {
   const p = placar(); const v = p.filter((x) => x.top5).slice(0, 50); const achar = (q) => { const n = limpa(q); if (!n) return; if (porDono.has(n)) location.hash = `treinador/${encodeURIComponent(porDono.get(n)[0].d)}`; else { const y = p.find((x) => limpa(x.nick).startsWith(n)); if (y) location.hash = `treinador/${encodeURIComponent(y.nick)}`; else avisar(`${q} não tem Pokémon no ranking por enquanto.`); } };
   return [...titulo('Treinadores', 'Quem tem mais coroas e selos Top 5, somando o geral, os tipos e cada Pokémon.'), h('.cartao.barraf', null, busca('Nick do treinador', '', p.map((x) => x.nick), achar)), leitura(),
     h('.rola', null, h('table.placar', null, h('thead', null, h('tr', null, h('th.n', null, 'Lugar'), h('th', null, 'Treinador'), h('th.n', null, ico(1), h('span.so', null, 'Primeiros lugares')), h('th.n', null, ico(2), h('span.so', null, 'Segundos lugares')), h('th.n', null, ico(3), h('span.so', null, 'Terceiros lugares')), h('th.n', null, 'Top 5'), h('th', null, 'Mais forte'))),
-      h('tbody', null, v.map((x, i) => h('tr', { class: i < 3 ? `top${i + 1}` : '' }, h('td.n', null, h('b', null, `${i + 1}º`)), h('td', null, h('a', { href: `#treinador/${encodeURIComponent(x.nick)}` }, x.nick)), x.m.map((n) => h('td.n', null, n || '–')), h('td.n', null, h('b', null, x.top5)), h('td', null, x.forte.nome, h('small.fraco', null, ` ⚔ ${I(x.forte.w)}`)))))))];
+      h('tbody', null, v.map((x, i) => h('tr', { class: i < 3 ? `top${i + 1}` : '' }, h('td.n', null, h('b', null, `${i + 1}º`)), h('td', null, h('a', { href: `#treinador/${encodeURIComponent(x.nick)}` }, x.nick)), x.m.map((n) => h('td.n', null, n || '–')), h('td.n', null, h('b', null, x.top5)), h('td', null, h('span.germ', { class: x.forte.g > 100 ? 'lendat' : '' }, String(x.forte.g)), ' ', x.forte.nome, h('small.fraco', null, ` ⚔ ${I(x.forte.w)}`)))))))];
 }
 function treinador(nick) {
   const l = porDono.get(limpa(nick)); const volta = h('a.volta', { href: '#treinadores' }, 'Todos os treinadores');
