@@ -1,4 +1,4 @@
-// Site do ranking do MRdeck, por Mreis21. Os dados vêm do MRdeck (dados.json); as imagens dos Pokémon são pedidas ao site do próprio jogo,
+// Site do ranking do MRdeck, por Mreis21. Os dados vêm do MRdeck (dados.json); as imagens dos Pokémons são pedidas ao site do próprio jogo,
 // as mesmas que o tracker público dele mostra. Nada aqui entra em conta nenhuma.
 'use strict';
 const $ = (s) => document.querySelector(s);
@@ -44,7 +44,7 @@ function preparar(d) {
   for (const [e, l] of porEspecie) marca(l, { onde: l[0].nome, curto: `${l[0].nome}`, especie: e, f: { poke: l[0].nome } }, LIMITE.e, d.certo.e[e] ?? 0);
 }
 const tops = (x) => x.lug.filter((l) => l.certa && l.pos <= 5).sort((a, b) => a.pos - b.pos);
-const frase = (l) => (l.especie ? `${l.pos}º entre os ${l.onde}` : l.tipo ? `${l.pos}º ${l.curto}` : `${l.pos}º no geral`);
+const frase = (l) => (l.especie ? `${l.pos}º de ${l.onde}` : l.tipo ? `${l.pos}º ${l.curto}` : `${l.pos}º no geral`);
 // Anúncio bem abaixo do que costuma valer, na mesma moeda e com vendas suficientes para comparar
 const negocio = (x) => (x.a && x.j && !x.j[1] ? x.a[1] / x.j[0] : null);
 
@@ -75,7 +75,7 @@ const ivsDaCarta = (x) => (x.i ? h('span.ivs', null, x.i.map((v, i) => h('span',
 
 // ---- A carta ----
 const notaDe = (x) => h('span.nota', null, h('b', null, String(x.g)), h('small', null, x.g > 100 ? 'Lenda' : 'Geral'));
-const etiqueta = (x) => { const n = negocio(x); return x.a ? h('span.preco.venda', null, h('small', null, 'No RMT'), din(x.a[0], x.a[1]), n !== null && n < 0.8 ? h('em', null, `${Math.round((1 - n) * 100)}% abaixo`) : null) : h('span.preco', null, h('small', null, x.v?.[4] ? 'Vale talvez' : 'Vale perto de'), x.v ? din(x.v[0], x.v[1]) : h('b', null, 'sem base')); };
+const etiqueta = (x) => { const n = negocio(x); return x.a ? h('span.preco.venda', null, h('small', null, 'No RMT'), din(x.a[0], x.a[1]), n !== null && n < 0.8 ? h('em', null, `${Math.round((1 - n) * 100)}% abaixo`) : null) : h('span.preco', null, h('small', null, x.v?.[4] && !x.u ? 'Vale talvez' : 'Vale perto de'), x.v ? din(x.v[0], x.v[1]) : h('b', null, 'sem base')); };
 function carta(x, pos = null, enfeite = 0) {
   const selo = tops(x)[0];
   return h('button.carta', { type: 'button', class: `p${x.p ?? 0} ${x.s ? 'shiny' : ''} ${x.g > 100 ? 'lenda' : ''}`, 'aria-label': `${pos ? `${pos}, ` : ''}${x.nome}${x.s ? ' shiny' : ''} de ${x.d ?? 'dono não mostrado'}, nota ${x.g}`, onclick: () => abrir(x) },
@@ -108,8 +108,9 @@ function filtrar() {
 let CAMBIO = 0;
 const valorComum = (x) => { if (!CAMBIO) { const c = L.filter((y) => y.a && y.j && !y.j[1]); const g = c.filter((y) => y.a[0]).map((y) => y.w / y.j[0]).sort((a, b) => a - b); const o = c.filter((y) => !y.a[0]).map((y) => y.w / y.j[0]).sort((a, b) => a - b); CAMBIO = g.length && o.length ? g[g.length >> 1] / o[o.length >> 1] : 1e6; } return x.a[0] ? x.a[1] * CAMBIO : x.a[1]; };
 function tituloDe(esp) {
-  const quem = F.poke ? (esp ? `Os ${esp.nome}${F.fam ? ' e família' : ''}` : `Quem tem “${F.poke}” no nome`) : F.evo === 'mega' ? 'As Megas' : 'Os Pokémon'; const resto = [F.tipo ? `de ${TIPOS[F.tipo][0]}` : '', F.raro === 'p5' ? 'P5' : F.raro === 'shiny' ? 'shiny' : '', F.evo === 'final' ? 'na forma final' : F.evo === 'evolui' ? 'que ainda evoluem' : '', F.rmt === 'sim' ? 'à venda' : F.rmt === 'nao' ? 'fora do RMT' : ''].filter(Boolean).join(' ');
-  if (F.poke && !esp) return `${quem}${resto ? `, ${resto}` : ''}`;
+  const quem = F.poke ? `Quem tem “${F.poke}” no nome` : F.evo === 'mega' ? 'As Megas' : 'Os Pokémons'; const resto = [F.tipo ? `de ${TIPOS[F.tipo][0]}` : '', F.raro === 'p5' ? 'P5' : F.raro === 'shiny' ? 'shiny' : '', F.evo === 'final' ? 'na forma final' : F.evo === 'evolui' ? 'que ainda evoluem' : '', F.rmt === 'sim' ? 'à venda' : F.rmt === 'nao' ? 'fora do RMT' : ''].filter(Boolean).join(' ');
+  if (esp) return `Ranking de ${esp.nome}${F.fam ? ' e família' : ''}${resto ? `, ${resto}` : ''}${{ negocio: ', abaixo do preço', barato: ', do mais barato', nascenca: ', por nascença' }[F.ordem] ?? ''}`;
+  if (F.poke) return `${quem}${resto ? `, ${resto}` : ''}`;
   return F.ordem === 'negocio' ? `${quem} ${resto || 'à venda'} abaixo do preço` : F.ordem === 'barato' ? `${quem} mais baratos ${resto || 'à venda'}` : F.ordem === 'nascenca' ? `${quem} ${resto} que nasceram melhores`.replace(/ {2,}/g, ' ') : F.evo === 'mega' ? `${quem} mais fortes ${resto}`.trim() : `${quem} mais fortes ${resto || (F.poke ? '' : 'do PokeIdle')}`.trim();
 }
 const grupo = (rotulo, k, opcoes) => h('fieldset.grupo', null, h('legend', null, rotulo), opcoes.map(([v, t]) => h('button', { type: 'button', 'aria-pressed': String(F[k] === v), onclick: () => muda({ [k]: v, ...(k === 'rmt' && v !== 'sim' ? { moeda: '', ate: '', ...(['barato', 'negocio'].includes(F.ordem) ? { ordem: 'forte' } : {}) } : {}) }) }, t)));
@@ -135,7 +136,7 @@ function arena(l, esp, premia, total) {
   const posto = (x, i) => h('button.posto', { type: 'button', class: `d${i + 1}`, onclick: () => abrir(x), 'aria-label': `${i + 1}º, ${x.nome} de ${x.d ?? 'dono não mostrado'}, nota ${x.g}` }, h('span.sobre', null, boneco(x, alvo * (i ? 0.88 : 1), i < premia ? i + 1 : 0)), h('span.bloco', null, h('b.gp', { class: x.g > 100 ? 'lendat' : '' }, String(x.g)), h('span.np', null, x.nome), h('span.dp', null, x.d ?? 'dono não mostrado'), x.a ? din(x.a[0], x.a[1], 'span') : null));
   const rmt = D.vivo ?? D.rmt?.em ?? L.reduce((m, x) => (x.a ? Math.max(m, x.a[2]) : m), 0);
   return h('section.arena', { style: `--cor:${cor}`, class: tres.length < 3 ? 'poucos' : '' }, h('div.piso', { 'aria-hidden': 'true' }), h('div.dentro', null,
-    h('div.fala', null, h('h1', null, tituloDe(esp)), h('p', null, F.poke || F.tipo || F.raro || F.evo || F.rmt || F.ordem !== 'forte' ? `${total && l.length >= total ? `Os ${I(l.length)} primeiros` : plural(l.length, 'Pokémon', 'Pokémon')}.` : `${I(L.length)} Pokémon de ${I(porDono.size)} treinadores, com o dono, a nota e o preço.`),
+    h('div.fala', null, h('h1', null, tituloDe(esp)), h('p', null, F.poke || F.tipo || F.raro || F.evo || F.rmt || F.ordem !== 'forte' ? `${total && l.length >= total ? `Os ${I(l.length)} primeiros` : plural(l.length, 'Pokémon', 'Pokémons')}.` : `${I(L.length)} Pokémons de ${I(porDono.size)} treinadores, com o dono, a nota e o preço.`),
       h('p.lido', null, D.vivo ? `Preços lidos do seu jogo ${quando(D.vivo)}.` : `RMT lido ${quando(rmt)}.`, ' ', h('button.link', { type: 'button', onclick: abrirAoVivo }, 'Atualizar com o meu jogo'))),
     tres.length ? h('div.podio', null, tres.map(posto)) : null));
 }
@@ -168,7 +169,8 @@ function quaisIvs(x) {
 function preco(x) {
   const n = negocio(x); const dif = n === null ? null : Math.round((n - 1) * 100);
   return h('section', null, h('h2', null, 'Preço'), h('div.precos', null, h('div', null, h('small', null, 'No RMT'), x.a ? din(x.a[0], x.a[1]) : h('b', null, 'não está à venda'), x.a ? h('span', null, `anúncio visto ${quando(x.a[2])}`) : null),
-    h('div', null, h('small', null, x.v?.[4] ? 'Vale talvez' : 'Vale perto de'), x.v ? din(x.v[0], x.v[1]) : h('b', null, 'sem base'), h('span', null, x.v ? (x.v[4] ? `entre ${curto(x.v[2])} e ${curto(x.v[3])}, há poucas vendas parecidas` : `costuma sair entre ${curto(x.v[2])} e ${curto(x.v[3])}`) : 'ninguém vendeu um parecido ainda'))),
+    h('div', null, h('small', null, x.v?.[4] && !x.u ? 'Vale talvez' : 'Vale perto de'), x.v ? din(x.v[0], x.v[1]) : h('b', null, 'sem base'), h('span', null, x.v ? (x.v[4] && !x.u ? `entre ${curto(x.v[2])} e ${curto(x.v[3])}, ${x.v[4] === 2 ? 'raríssimo: não há venda igual' : 'há poucas vendas parecidas'}` : `${x.u ? 'deve sair' : 'costuma sair'} entre ${curto(x.v[2])} e ${curto(x.v[3])}`) : 'ninguém vendeu um parecido ainda'))),
+    x.u ? h('p', null, x.u[2] ? 'Ele já foi vendido por ' : 'Ele já foi vendido por cerca de ', din(x.u[0], x.u[1]), x.u[2] ? ` em ${new Date(x.u[2]).toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' })}.` : ', segundo quem viu a venda.') : null,
     x.a ? h('p', null, dif === null ? 'Não há vendas parecidas suficientes para dizer se o preço está bom. ' : dif <= -10 ? h('b.otimo', null, `Está ${-dif}% abaixo do que costuma valer. `) : dif >= 10 ? `Está ${dif}% acima do que costuma valer. ` : 'Está no preço de costume. ', `Para achar no jogo: RMT, Comprar, procure ${x.nome}, nível ${I(x.n)}.`) : null);
 }
 function abrir(x) {
@@ -186,16 +188,16 @@ const acharTreinador = (q) => { const n = limpa(q); if (!n) return null; return 
 const placar = () => (PLACAR ??= [...porDono.values()].map((l) => { const t = l.flatMap((x) => tops(x).map((y) => ({ ...y, x }))); return { nick: l[0].d, l, t, m: [1, 2, 3].map((p) => t.filter((y) => y.pos === p).length), forte: l[0] }; }).sort((a, b) => b.m[0] - a.m[0] || b.t.length - a.t.length || b.forte.w - a.forte.w));
 function treinadores() {
   const p = placar(); const v = p.filter((x) => x.t.length).slice(0, 60); const campo = h('input', { type: 'search', list: 'nicks', placeholder: 'Nick do treinador', 'aria-label': 'Nick do treinador', autocomplete: 'off' });
-  return [h('div.cab', null, h('h1', null, 'Treinadores'), h('p', null, 'Quem tem mais coroas, contando o geral, cada tipo e cada Pokémon.'), h('form.busca', { onsubmit: (e) => { e.preventDefault(); const t = acharTreinador(campo.value); if (t) location.hash = `treinador/${encodeURIComponent(t)}`; else if (campo.value.trim()) avisar(`${campo.value.trim()} não tem Pokémon no ranking.`); } }, campo, h('datalist', { id: 'nicks' }, p.slice(0, 600).map((x) => h('option', { value: x.nick }))), h('button.cheio', null, 'Procurar'))),
+  return [h('div.cab', null, h('h1', null, 'Treinadores'), h('p', null, 'Quem tem mais coroas, contando o geral, cada tipo e cada Pokémon.'), h('form.busca', { onsubmit: (e) => { e.preventDefault(); const t = acharTreinador(campo.value); if (t) location.hash = `treinador/${encodeURIComponent(t)}`; else if (campo.value.trim()) avisar(`${campo.value.trim()} não tem Pokémons no ranking.`); } }, campo, h('datalist', { id: 'nicks' }, p.slice(0, 600).map((x) => h('option', { value: x.nick }))), h('button.cheio', null, 'Procurar'))),
     h('ol.placar', null, v.map((x, i) => h('li', null, h('a', { href: `#treinador/${encodeURIComponent(x.nick)}` }, h('b.lg', null, `${i + 1}º`), h('span.fig', null, boneco(x.forte, 56, i < 3 ? i + 1 : 0)), h('span.quem', null, h('b', null, x.nick), h('small', null, `${x.forte.nome}, nota ${x.forte.g}`)), h('span.conta', null, x.m.map((n, j) => (n ? h('span', { title: ['Primeiros lugares', 'Segundos lugares', 'Terceiros lugares'][j] }, ico(j + 1, 20), String(n)) : null))), h('span.cinco', null, plural(x.t.length, 'top 5', 'top 5'))))))];
 }
 function treinador(nick) {
   const l = porDono.get(limpa(nick)); const volta = h('a.volta', { href: '#treinadores' }, 'Todos os treinadores');
-  if (!l) return h('div.cab', null, volta, h('h1', null, nick || 'Treinador'), h('p', null, 'Ainda não apareceu no ranking. Só entram os Pokémon P5, shiny, à venda ou entre os 100 mais fortes.'));
+  if (!l) return h('div.cab', null, volta, h('h1', null, nick || 'Treinador'), h('p', null, 'Ainda não apareceu no ranking. Só entram os Pokémons P5, shiny, à venda ou entre os 100 mais fortes.'));
   const t = l.flatMap((x) => tops(x).map((y) => ({ ...y, x }))).sort((a, b) => a.pos - b.pos); const lug = placar().findIndex((x) => x.nick === l[0].d) + 1; const vende = l.filter((x) => x.a).length;
-  return [h('div.cab', null, volta, h('h1', null, l[0].d), h('p', null, `${plural(l.length, 'Pokémon', 'Pokémon')} no ranking${vende ? `, ${vende} à venda` : ''}. ${t.length ? `É o ${lug}º treinador em coroas e top 5.` : 'Ainda sem top 5.'}`), h('button', { type: 'button', onclick: () => copiar(`${SITE}#treinador/${encodeURIComponent(l[0].d)}`, 'Link copiado') }, 'Copiar o link')),
+  return [h('div.cab', null, volta, h('h1', null, l[0].d), h('p', null, `${plural(l.length, 'Pokémon', 'Pokémons')} no ranking${vende ? `, ${vende} à venda` : ''}. ${t.length ? `É o ${lug}º treinador em coroas e top 5.` : 'Ainda sem top 5.'}`), h('button', { type: 'button', onclick: () => copiar(`${SITE}#treinador/${encodeURIComponent(l[0].d)}`, 'Link copiado') }, 'Copiar o link')),
     h('section.time', { 'aria-label': 'Os mais fortes dele', style: `--cor:${TIPOS[l[0].tipos[0]][1]}` }, h('div.piso', { 'aria-hidden': 'true' }), h('div.fila', null, l.slice(0, 6).map((x) => h('button', { type: 'button', onclick: () => abrir(x), 'aria-label': `${x.nome}, nota ${x.g}` }, boneco(x, 104, tops(x)[0]?.pos ?? 0), h('b', null, String(x.g)))))),
-    t.length ? h('ul.feitos', null, t.slice(0, 30).map((y) => h('li', { class: `t${Math.min(y.pos, 4)}` }, ico(y.pos, 20), h('span', null, y.especie ? `${y.pos}º entre os ${y.onde}` : `${y.x.nome}, ${frase(y)}`)))) : null, h('div.grade', null, l.map((x) => carta(x, x.lug[0].pos ? `${I(x.lug[0].pos)}º${x.lug[0].certa ? '' : '?'}` : null, 0)))];
+    t.length ? h('ul.feitos', null, t.slice(0, 30).map((y) => h('li', { class: `t${Math.min(y.pos, 4)}` }, ico(y.pos, 20), h('span', null, y.especie ? `${y.pos}º de ${y.onde}` : `${y.x.nome}, ${frase(y)}`)))) : null, h('div.grade', null, l.map((x) => carta(x, x.lug[0].pos ? `${I(x.lug[0].pos)}º${x.lug[0].certa ? '' : '?'}` : null, 0)))];
 }
 
 // ---- Como ler, apoio e atualização com o próprio jogo ----
@@ -204,8 +206,8 @@ function ajuda() {
   return [h('div.cab', null, h('h1', null, 'Como ler a carta'), h('p', null, `Esta é a do 1º do servidor. Toque nela para abrir a ficha inteira.`)),
     h('div.aula', null, h('dl', null, n('Nota geral', 'O número grande, de 0 a 100. Sai do poder do jogo: nível vezes força de nascimento. O 10º mais forte do servidor vale 100. Quem passa disso vira carta de lenda, com 101, 102 ou 103.'), n('Coroa e medalhas', 'A coroa vai na cabeça do 1º da lista que você está vendo. O 2º e o 3º levam a medalha no pescoço.'), n('IVs acesos', 'São os que importam para aquele Pokémon. Verde está alto e vermelho está baixo. Os apagados quase não mudam a luta dele.')),
       h('div.meio', null, carta(x, '1º', 1)),
-      h('dl', null, n('P1 a P5', 'A potência, que também dá a cor da carta. A moldura dourada é de shiny.'), n('Preço', '“No RMT” é o que o dono pediu no jogo. “Vale perto de” é a estimativa do MRdeck, feita com vendas que já aconteceram. “Vale talvez” quer dizer que há poucas parecidas.'), n('Top 5', 'A faixa embaixo mostra o melhor lugar dele no geral, no tipo ou na espécie. Só aparece depois de conferido.'))),
-    h('div.texto', null, h('h2', null, 'Quem entra no ranking'), h('p', null, 'Os Pokémon que o jogo mostra a todos: os P5, os shiny, os que estão à venda e os 100 da lista Pokemon Forte. Um comum que não está à venda não aparece em lista nenhuma do jogo, então não tem como entrar aqui.'),
+      h('dl', null, n('P1 a P5', 'A potência, que também dá a cor da carta. A moldura dourada é de shiny.'), n('Preço', '“No RMT” é o que o dono pediu no jogo. “Vale perto de” é a estimativa do MRdeck, feita com vendas que já aconteceram. “Vale talvez” quer dizer que há poucas parecidas. “Raríssimo” é quando não há nenhuma igual, e o preço vem do que o mercado paga por nível, nota, potência e família.'), n('Top 5', 'A faixa embaixo mostra o melhor lugar dele no geral, no tipo ou na espécie. Só aparece depois de conferido.'))),
+    h('div.texto', null, h('h2', null, 'Quem entra no ranking'), h('p', null, 'Os Pokémons que o jogo mostra a todos: os P5, os shiny, os que estão à venda e os 100 da lista Pokemon Forte. Um comum que não está à venda não aparece em lista nenhuma do jogo, então não tem como entrar aqui.'),
       h('h2', null, 'De onde vêm os preços'), h('p', null, 'Do RMT do jogo, lido pelo MRdeck. A hora da leitura está no topo do ranking. Quem está com o jogo aberto pode ', h('button.link', { type: 'button', onclick: abrirAoVivo }, 'atualizar com o próprio jogo'), '.'))];
 }
 const apoio = () => [h('div.cab.apoio', null, h('img', { src: 'pix.png', alt: 'QR code do Pix de Mreis21', width: 212, height: 212 }), h('div', null, h('h1', null, 'Apoie com Pix'), h('p', null, 'O site e o MRdeck são de graça. Se eles te ajudam no jogo, me pague um energético com qualquer valor.'), h('p.chave', null, PIX), h('button.cheio', { type: 'button', onclick: () => copiar(PIX, 'Chave Pix copiada. Valeu!') }, 'Copiar a chave Pix'), h('p.fraco', null, 'Mreis21')))];
@@ -253,7 +255,7 @@ async function visitas() {
   if (pessoas !== null) CONTA = [pessoas, Math.max(vezes ?? 0, pessoas)]; rodape();
 }
 const rodape = () => $('#pe').replaceChildren(h('div', null, CONTA ? h('p.contador', null, h('b', null, I(CONTA[0])), h('span', null, `${CONTA[0] === 1 ? 'jogador já passou' : 'jogadores já passaram'} por aqui, em ${plural(CONTA[1], 'visita', 'visitas')}`)) : null, h('p', null, 'Feito por ', h('b', null, 'Mreis21'), ', jogador de PokeIdle. ', h('a', { href: BAIXAR, rel: 'noopener' }, 'Baixe o MRdeck para Windows'), ', de graça.')),
-  h('p.fraco', null, 'Projeto de fã, sem ligação com o pokeidle.io, a Nintendo ou a The Pokémon Company. As imagens dos Pokémon são carregadas do site do jogo. O contador só soma visitas, sem guardar quem você é.'));
+  h('p.fraco', null, 'Projeto de fã, sem ligação com o pokeidle.io, a Nintendo ou a The Pokémon Company. As imagens dos Pokémons são carregadas do site do jogo. O contador só soma visitas, sem guardar quem você é.'));
 
 // ---- O resto ----
 function avisar(t) { const a = $('#aviso'); a.textContent = t; a.classList.add('on'); clearTimeout(avisar.t); avisar.t = setTimeout(() => a.classList.remove('on'), 4000); }
