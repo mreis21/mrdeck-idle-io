@@ -53,7 +53,7 @@ SHA-256 do instalador: `e9bddf8627bbb204cba7023b183c8182753b893d4aae614e6893b22e
 
 ## Limites
 
-- Entram no ranking os Pokémons que o jogo mostra a todos: os P5, os shiny, os que estão à venda e os 100 do Pokémon Forte.
+- Entram no ranking os Pokémons que o jogo mostra a todos: os P5, os shiny, os que estão à venda e os 50 do Pokémon Forte.
 - Preços e chances são estimativas. Nos testes com vendas de verdade, o erro típico foi de 12% nos comuns em coins até o nível 700, 26% nos shiny e 42% nos P5 em gemas. Lucro e vitória não são garantidos.
 - As regras do jogo mudam. Leia os Termos do PokeIdle.
 
