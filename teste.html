@@ -1,0 +1,10 @@
+<!doctype html><meta charset="utf-8"><title>teste</title><body style="background:#333;color:#fff"><pre id="r"></pre><div id="d"></div><script>
+const r=document.getElementById('r');const log=(...a)=>{r.textContent+=a.join(' ')+'\n'};
+(async()=>{
+ try{const x=await fetch('https://pokeidle.io/tracker/api/sprites?lt=60006');log('sprites cors ok',(await x.text()).slice(0,300))}catch(e){log('sprites cors nao:',e.message)}
+ try{const x=await fetch('https://pokeidle.io/tracker/api/meta');log('meta cors ok',(await x.text()).slice(0,100))}catch(e){log('meta cors nao:',e.message)}
+ const i=new Image();i.onload=()=>{log('img ok',i.naturalWidth,i.naturalHeight)};i.onerror=()=>log('img nao');i.src='https://pokeidle.io/assets/asset-packs/outfits/male/200/outfits-male-200-00-af3c40877746.webp';
+ const j=new Image();j.crossOrigin='anonymous';j.onload=()=>log('img com cors ok');j.onerror=()=>log('img com cors nao');j.src='https://pokeidle.io/assets/asset-packs/outfits/male/200/outfits-male-200-00-af3c40877746.webp?c=1';
+ const d=document.createElement('div');d.style.cssText="width:64px;height:64px;background:url(https://pokeidle.io/assets/asset-packs/outfits/male/200/outfits-male-200-00-af3c40877746.webp) -398px -2px";document.getElementById('d').append(d);
+})()
+</script>
