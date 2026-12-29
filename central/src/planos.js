@@ -28,7 +28,7 @@ function plano(p) {
     if (!m || (nota ?? 0) > (m.nota ?? 0)) m = { nota, fim, k };
   }
   const chegaria = m ? chegaNota((m.nota ?? 0) - (p.shiny || lend ? 0 : FOLGA_NOTA)) : false;
-  const base = { nota: hoje, apto, lendario: lend, vira: m ? { especie: m.fim.id, nome: m.fim.nome, nota: m.nota, passos: m.k.map((x) => ({ nome: x.nome, nivel: x.nivel, pedra: x.pedra })) } : null };
+  const base = { nota: hoje, apto, lendario: lend, vira: m ? { especie: m.fim.id, nome: m.fim.nome, nota: m.nota, passos: m.k.map((x) => ({ id: x.id, nome: x.nome, nivel: x.nivel, pedra: x.pedra })) } : null };
   if (!apto && !chegaNota(hoje ?? 0) && !chegaria) return { ...base, estado: 'fraco', alvo: null, frase: 'Nem evoluindo chega à nota 3,5. Bom para o NPC ou para o Sacrifício.' };
   if (m) {
     const prox = m.k[0];

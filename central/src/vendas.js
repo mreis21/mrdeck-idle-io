@@ -1,15 +1,18 @@
 // Vendas feitas no jogo inteiro, guardadas neste computador para calcular o preço justo. Entram pela planilha que você baixa no
-// próprio jogo (Tabela de preços → Exportar planilha). O arquivo é um texto simples, uma venda por linha; as de mais de 21 dias saem sozinhas.
+// próprio jogo (Tabela de preços → Exportar planilha). O arquivo é um texto simples, uma venda por linha; as de mais de 30 dias saem sozinhas.
 const fs = require('fs');
+const { STATS } = require('./motor-pvp');
 const N = require('./nucleo-mercado');
 
-const MAX_DIAS = 21;
+const MAX_DIAS = 30; // o mesmo que o jogo guarda
+const CONHECIDAS = require('./vendas-conhecidas.json');
 const MAX_LINHAS = { pokemon: 70000, itens: 40000 };
 
-const CAMPOS = ['id', 'e', 'l', 'n', 'p', 'q', 's', 'z', 'a', 'r', 'm', 'v', 'em', 'pid', 'iv'];
+const CAMPOS = ['id', 'e', 'l', 'n', 'p', 'q', 's', 'z', 'a', 'r', 'm', 'v', 'em', 'pid', 'iv', 'dito'];
 const encurtar = (v) => (v.nome !== undefined ? JSON.stringify(v) : JSON.stringify(CAMPOS.map((k) => (k === 'n' || k === 'q' ? Math.round(v[k] * 1000) / 1000 : v[k]))));
 const alongar = (a) => Object.fromEntries(CAMPOS.map((k, i) => [k, a[i]]));
 
+const ivsDe = (f) => (f?.ivs && STATS.every((k) => f.ivs[k] >= 1) ? STATS.map((k) => Math.round(f.ivs[k])).join('.') : undefined);
 class Vendas {
   constructor(arquivo) {
     this.arquivo = arquivo;
@@ -19,7 +22,15 @@ class Vendas {
     this.lidoEm = {}; // chave (espécie ou 'itens') -> quando foi buscada
     this.sujo = false;
     this.carregar();
+    this.lembrarConhecidas();
   }
+  // Vendas de raros que se sabe que aconteceram. Só entram quando já há vendas suficientes para comparar
+  lembrarConhecidas() { if (this.ids.size > 300) for (const v of CONHECIDAS) if (!this.vendeu(v.pid)) this.guardar({ ...v }); }
+  // A última venda conhecida de um Pokémon, pelo número dele
+  vendeu(pid) { this.porPid ??= new Map(); return this.porPid.get(Number(pid)) ?? null; }
+  // Uma venda que você sabe que aconteceu e não está na Tabela de preços
+  dizer(f, m, valor) { const id = `c:${f.id}`; this.tirar(id); const novo = this.guardar(N.deFicha(f, { id, m, v: valor, em: Date.now(), pid: Number(f.id), iv: ivsDe(f), dito: 1 })); this.sujo = true; return novo; }
+  tirar(id) { if (!this.ids.has(id)) return; this.ids.delete(id); for (const [e, l] of this.porEspecie) { const i = l.findIndex((v) => v.id === id); if (i >= 0) { const [v] = l.splice(i, 1); if (this.porPid?.get(v.pid) === v) this.porPid.delete(v.pid); if (!l.length) this.porEspecie.delete(e); } } }
 
   carregar() {
     let texto;
@@ -47,11 +58,38 @@ class Vendas {
       let a = this.porEspecie.get(v.e);
       if (!a) this.porEspecie.set(v.e, (a = []));
       a.push(v);
+      if (v.pid) { this.porPid ??= new Map(); if (!v.dito && this.ids.has(`c:${v.pid}`)) this.tirar(`c:${v.pid}`); const u = this.porPid.get(v.pid); if (!u || v.em > u.em) this.porPid.set(v.pid, v); }
     }
     return true;
   }
 
   // Vendas da planilha do jogo, que não traz o número de cada uma: a mesma venda pode vir em duas planilhas. Conta quantas iguais
+  // Linhas da Tabela de preços, como o jogo mostra quando você a abre. A mesma venda pode já ter vindo pela planilha: mesmo minuto e valor.
+  somar(linhas) {
+    let novas = 0;
+    for (const l of Array.isArray(linhas) ? linhas : []) {
+      const bruto = Number(l?.bruto);
+      const em = typeof l?.em === 'number' ? l.em : Date.parse(l?.em);
+      if (!l?.id || !(bruto > 0) || !(em > 0) || l.ficha?.leilao) continue;
+      const m = l.moeda === 'orb' ? 'orb' : 'gold'; const min = Math.floor(em / 60e3);
+      if (!this.ids.has(l.id)) {
+        const igual = (l.ficha ? this.daEspecie(l.ficha.speciesId) : this.itens).find((x) => x.m === m && x.v === bruto && Math.floor(x.em / 60e3) === min && (!l.ficha || x.l === Number(l.ficha.level)));
+        if (igual) { // a planilha não traz IVs, TMs, refino nem o número do Pokémon: completa a linha que já estava aqui
+          if (l.ficha && !igual.iv && ivsDe(l.ficha)) { Object.assign(igual, N.deFicha(l.ficha), { pid: Number(l.pokemonId ?? l.ficha.id) || null, iv: ivsDe(l.ficha), i: undefined, t: undefined }); if (igual.pid) (this.porPid ??= new Map()).set(igual.pid, igual); this.sujo = true; }
+          continue;
+        }
+      }
+      const base = { id: l.id, m: l.moeda === 'orb' ? 'orb' : 'gold', v: bruto, em };
+      if (l.ficha) novas += this.guardar(N.deFicha(l.ficha, { ...base, pid: Number(l.pokemonId ?? l.ficha.id) || null, iv: ivsDe(l.ficha) })) ? 1 : 0;
+      else {
+        const x = /^\s*([\d.]+)\s*[×x]\s+(.+)$/.exec(String(l.descricao ?? ''));
+        if (x) novas += this.guardar({ ...base, nome: x[2].trim(), q: Number(x[1].replace(/\./g, '')) || 1 }) ? 1 : 0;
+      }
+    }
+    if (novas) this.sujo = true;
+    return novas;
+  }
+
   // (mesmo minuto, mesmo Pokémon ou item, mesmo preço) já estão guardadas e só entra a diferença. Devolve quantas eram novas.
   somarPlanilha(linhas) {
     if (!linhas.length) return 0;
@@ -88,6 +126,7 @@ class Vendas {
 
   salvar() {
     if (!this.sujo) return;
+    this.lembrarConhecidas();
     this.sujo = false;
     const limite = Date.now() - MAX_DIAS * N.DIA_MS;
     const novas = (l, n) => { const x = l.filter((v) => v.em > limite); return x.length > n ? x.sort((a, b) => b.em - a.em).slice(0, n) : x; };

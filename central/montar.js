@@ -2,7 +2,7 @@
 const esbuild = require('esbuild');
 const fs = require('fs');
 const path = require('path');
-const DEST = path.join(__dirname, '..', 'src', 'Central');
+const DEST = path.join(__dirname, '..', 'src', 'IdleDeck.App', 'Central');
 const SRC = path.join(__dirname, 'src');
 const ENGINE = ['catalogo/especies.js', 'catalogo/alcances.js', 'catalogo/passivas.js', 'catalogo/pve-power.js', 'js/motor.js', 'js/tabuleiro.js', 'js/melhor-posicao.js', 'deck/units.js'];
 const calcos = {
@@ -33,9 +33,13 @@ const plugin = { name: 'calcos', setup(b) {
   await esbuild.build({ ...comum, entryPoints: [path.join(SRC, 'pvp-trabalho.js')], outfile: path.join(DEST, 'trabalho.js') });
   for (const f of ['tela.html', 'tela.css']) fs.copyFileSync(path.join(SRC, f), path.join(DEST, f));
   // um arquivo só: o programa pode mandar a primeira mensagem antes de um segundo arquivo carregar
-  fs.writeFileSync(path.join(DEST, 'tela.js'), ['tela-base.js', 'tela-cartas.js', 'tela-inicio.js', 'tela-meus.js', 'tela-mercado.js', 'tela-pvp.js', 'tela-zmove.js', 'tela-guia.js', 'tela.js'].map((f) => fs.readFileSync(path.join(SRC, f), 'utf8')).join('\n'));
+  // a coroa, as medalhas e onde ficam a cabeça e o pescoço de cada desenho, medidos dentro do contorno: [largura, altura, meio, topo, pescoço]
+  const { desenhoDe } = require('./src/figuras'); const { carregar } = require('./src/motor-pvp'); const FIG = require('./src/figuras-base.json'); const cabecas = {};
+  for (const e of carregar().U.SPECIES.values()) { const f = FIG[desenhoDe(e.id, false)] ?? FIG[desenhoDe(e.id, true)]; if (f) cabecas[e.id] = [f[6], f[7], f[8] - f[4], f[9] - f[5], f[10] - f[5]]; }
+  const extras = `const ARTE = ${JSON.stringify(require('./src/arte.json'))};\nconst CABECAS = ${JSON.stringify(cabecas)};\n`;
+  fs.writeFileSync(path.join(DEST, 'tela.js'), extras + ['tela-base.js', 'tela-cartas.js', 'tela-posicoes.js', 'tela-resumo.js', 'tela-meus.js', 'tela-vale.js', 'tela-mercado.js', 'tela-pvp.js', 'tela-zmove.js', 'tela-ranking.js', 'tela-equipe.js', 'tela-guia.js', 'tela.js'].map((f) => fs.readFileSync(path.join(SRC, f), 'utf8')).join('\n'));
   for (const f of ['SpaceGrotesk-Regular.ttf', 'SpaceGrotesk-Bold.ttf']) fs.copyFileSync(path.join(__dirname, 'fontes', f), path.join(DEST, f));
-  for (const f of ['logo.png', 'energetico.png', 'pix.png']) fs.copyFileSync(path.join(__dirname, 'imagens', f), path.join(DEST, f));
+  fs.copyFileSync(path.join(SRC, 'escuta-pagina.js'), path.join(DEST, 'ponte.js')); // entra na página de cada conta
   fs.writeFileSync(path.join(DEST, 'relogio.js'), 'setInterval(() => postMessage(0), 4000);');
   fs.writeFileSync(path.join(DEST, 'motor.html'), `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-eval'; worker-src 'self' blob:"><title>motor</title><script src="motor.js"></script>`);
   for (const f of fs.readdirSync(DEST)) console.log(f, fs.statSync(path.join(DEST, f)).size);

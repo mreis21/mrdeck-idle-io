@@ -2,7 +2,7 @@
 const xpTotal = (L) => (L <= 1 ? 0 : Math.round((50 / 3) * (L ** 3 - 6 * L ** 2 + 17 * L - 12)));
 // Parte do XP que cada casa passa para o Pokémon que está nela (tabela RARIDADES_CASA do jogo)
 const CASAS = [{ id: 'comum', nome: 'Comum', parte: 0.25 }, { id: 'incomum', nome: 'Incomum', parte: 0.4 }, { id: 'rara', nome: 'Rara', parte: 0.75 }, { id: 'mitica', nome: 'Mítica ou Lendária', parte: 1 }];
-const FOLGA_TREINADOR = 5; // o jogo só deixa usar Pokémon até 5 níveis acima do treinador
+const FOLGA_TREINADOR = 5; // o jogo só deixa usar Pokémons até 5 níveis acima do treinador
 const HORA = 3600e3;
 
 const horasAte = (de, ate, porHora) => (!(porHora > 0) ? null : Math.max(0, xpTotal(ate) - xpTotal(de)) / porHora);

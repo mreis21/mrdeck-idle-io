@@ -50,6 +50,15 @@ function arranjo(ficha) {
   return Number.isFinite(r) ? Math.max(-0.4, Math.min(0.4, r)) : null;
 }
 
+// Quais IVs mais pesam numa espécie: quanto a força sobe se cada um for de 16 para 32, com os outros parados. 100 = o que mais pesa.
+const pesosGuardados = new Map();
+function pesosDosIvs(especie) {
+  const esp = especieDe(especie); if (!esp) return null; if (pesosGuardados.has(esp.id)) return pesosGuardados.get(esp.id);
+  const e = { especie: esp.id, nivel: 2000, qualidade: 1.4, potencia: 3, shiny: false, refino: [0, 0, 0, 0, 0, 0] }; const meio = [16, 16, 16, 16, 16, 16]; const b = forca(e, esp, meio, 1500); if (!b) return null;
+  const g = meio.map((_, i) => forca(e, esp, meio.map((v, j) => (j === i ? 32 : v)), 1500).f / b.f - 1); const m = Math.max(...g);
+  const r = { pesos: g.map((x) => Math.round((100 * x) / m)), especial: b.spe > b.fis }; pesosGuardados.set(esp.id, r); return r;
+}
+
 const memo = new Map();
 function avaliarIvs(ficha) {
   const e = entrada(ficha);
@@ -97,4 +106,4 @@ function avaliarIvs(ficha) {
   return r;
 }
 
-module.exports = { avaliarIvs, arranjo, forca, desconto };
+module.exports = { pesosDosIvs, avaliarIvs, arranjo, forca, desconto };

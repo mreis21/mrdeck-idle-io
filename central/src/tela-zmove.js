@@ -1,7 +1,6 @@
-// ---- Z-Move, time dos torneios e a hora em que o Ranqueado fecha ----
+// ---- Z-Move ----
 const cat = (fisico) => (fisico ? 'Físico' : 'Especial');
 const zNome = (z) => [tipoChip(z.tipo, '.mini'), ` ${cat(z.fisico)}`];
-let zRival = null; // { conta, nick, r | erro | pedindo }
 
 function precoZ(p, pecas) {
   const l = [p?.gold ? `${curto(p.gold.justo * pecas)} de coins` : null, p?.orb ? `${I(p.orb.justo * pecas)} gemas` : null].filter(Boolean);
@@ -16,9 +15,9 @@ function painelZ(r) {
     h('td', null, x.troca ? [h('b.bom', null, `Troque para ${cat(x.troca.fisico)}`), h('small', null, `de graça na ficha: ${pct(r.hoje)} para ${pct(x.troca.chance)}`)] : x.melhor ? zNome(x.melhor) : h('span.fraco', null, 'já está no melhor jeito')),
     h('td.n', null, x.melhor ? h('b', { class: x.melhor.vale ? 'bom' : 'fraco' }, x.melhor.vale ? pct(x.melhor.chance) : 'quase igual') : '–'));
   return h('div.zpainel', null,
-    h('p.frase', null, r.nick ? `Contra ${r.nick}, hoje você ganha ` : 'Contra os times guardados, hoje você ganha ', h('b', null, pct(r.hoje)), (novo.length || troca.length) && r.total - r.hoje >= 0.01 ? [' das lutas. Com os melhores Z-Moves em todos: ', h('b', null, pct(r.total)), '.'] : novo.length ? ' das lutas.' : ' das lutas, e os Z-Moves do time já são os melhores.'),
+    h('p.frase', null, 'No treino, hoje o seu time ganha ', h('b', null, pct(r.hoje)), (novo.length || troca.length) && r.total - r.hoje >= 0.01 ? [' das lutas. Com os melhores Z-Moves em todos: ', h('b', null, pct(r.total)), '.'] : novo.length ? ' das lutas.' : ' das lutas, e os Z-Moves do time já são os melhores.'),
     troca.length ? h('.aviso', null, h('b', null, 'De graça agora: '), troca.map((x, i) => [i ? '; ' : '', `${x.nome} para ${cat(x.troca.fisico)}`]), '. No jogo, abra a ficha dele e toque no selo do Z-Move (E ou F).') : null,
-    r.ordem.length && r.total - r.hoje < 0.01 && !troca.length ? h('.aviso', null, 'Nenhum Z-Move muda o resultado aqui. A diferença está no nível ou na formação.') : r.ordem.length ? h('div', null, h('h2', null, 'Em quem gastar primeiro'),
+    r.ordem.length && r.total - r.hoje < 0.01 && !troca.length ? h('.aviso', null, 'Nenhum Z-Move muda o resultado aqui. A diferença está no nível ou na posição.') : r.ordem.length ? h('div', null, h('h2', null, 'Em quem gastar primeiro'),
       h('ol.zordem', null, r.ordem.map((o) => h('li', null, comBoneco(o.especie, o.shiny, h('span', null, h('b', null, o.nome), ' com ', zNome(o)), h('small', null, `${pct(o.antes)} para ${pct(o.chance)}${o.chance - o.antes < 0.01 ? ': quase não muda, pode esperar' : ''}`))))),
       h('p.fraco', null, `Cada Z-Move custa ${r.pecas} Fragmentos de Z-Move no Professor Carvalho. No mercado eles aparecem como “TM Disk Piece”.${precoZ(r.preco, r.pecas)} O Z-Move pronto não se vende e fica no Pokémon para sempre.`)) : null,
     h('h2', null, 'Pokémon por Pokémon'),
@@ -37,32 +36,6 @@ function abaZmove(c) {
       h('li', null, 'O tipo precisa ser um dos tipos do Pokémon na hora de aplicar. Depois ele fica, mesmo se evoluir ou virar Mega.'),
       h('li', null, 'Especial usa o ataque especial contra a defesa especial. Físico usa o ataque contra a defesa. Trocar é de graça, com espera de 5 minutos.'),
       h('li', null, 'No PvP ele acerta um alvo só, e o TM em área (AoE) não muda nada. O AoE vale só na hunt.')));
-}
-// Dentro do painel de um adversário: o melhor Z-Move contra o time dele
-function blocoZRival(c, nick) {
-  const z = zRival?.conta === c.conta && zRival.nick === nick ? zRival : null;
-  const pedir = async () => {
-    zRival = { conta: c.conta, nick, pedindo: true }; desenhar(true);
-    const r = await mandar('zmoves', { id: c.conta, nick });
-    if (zRival?.nick !== nick || zRival.conta !== c.conta) return;
-    zRival = { conta: c.conta, nick, r: r?.r, erro: r?.r ? null : r?.erro ?? 'Não deu para testar agora.' }; desenhar(true);
-  };
-  return h('div', null, h('h2', null, 'Melhor Z-Move contra este time'),
-    z?.r ? painelZ(z.r) : z?.erro ? h('.aviso.ruim', null, z.erro) : h('.linha', null, h('button', { onclick: pedir, disabled: !!z?.pedindo }, z?.pedindo ? 'Testando…' : 'Descobrir'), h('span.fraco', null, 'Testa cada tipo, Físico e Especial, em cada Pokémon seu.')));
-}
-
-// ---- Time para torneio ----
-const torneios = new Map(); // conta:modo -> resultado
-function blocoTorneio(c) {
-  const pedir = async (modo) => { recado('Montando o time. Leva alguns minutos; pode continuar usando.'); const x = await mandar('torneio', { id: c.conta, modo }); torneios.set(`${c.conta}`, x?.r ?? { erro: x?.erro ?? 'Não deu para montar agora.' }); if (x?.r) recado(`Time do ${x.r.nome} pronto.`, 'pvp'); desenhar(true); };
-  const r = torneios.get(`${c.conta}`);
-  return h('div', null, h('h2', null, 'Time para torneio'),
-    h('p.fraco', null, 'O Showdown (toda quarta, 21:00) não aceita shiny, P5, lendário, Outland, Z-Move nem AoE, e o nível conta só até 150. O Amador (dia 15) não aceita shiny, P5 nem lendário.'),
-    h('.linha', null, h('button', { onclick: () => pedir('showdown') }, 'Montar para o Showdown'), h('button', { onclick: () => pedir('amador') }, 'Montar para o Amador')),
-    r?.erro ? h('.aviso.ruim', { style: 'margin-top:10px' }, r.erro) : r ? h('.duas', { style: 'margin-top:14px' }, h('div', null, tabuleiro(r.time.map((x) => ({ ...x, luta: true })), {}, false)),
-      h('div', null, h('p.frase', null, `${r.nome}: ganha `, h('b', null, pct(r.chance)), ' das lutas simuladas com essas regras.'),
-        h('table', null, h('tbody', null, r.time.map((x) => h('tr', null, h('td', null, comBoneco(x.especie, x.shiny, x.nome, h('small', null, `Nv ${I(x.nivel)}${x.lutaComo < x.nivel ? `, luta como ${I(x.lutaComo)}` : ''}, P${x.potencia}`))), h('td', null, `casa ${x.casa + 1}`))))),
-        h('p.fraco', null, `${I(r.podem)} fichas desta conta ${r.podem === 1 ? 'pode' : 'podem'} entrar.${Object.keys(r.fora).length ? ` De fora: ${Object.entries(r.fora).map(([k, n]) => `${I(n)} ${k}`).join(', ')}.` : ''} Os adversários são os times guardados, com as mesmas restrições. Monte este time no jogo, em Torneio.`))) : null);
 }
 
 // ---- Quanto falta para um horário ----

@@ -14,8 +14,8 @@ SetCompressor /SOLID lzma
 SetCompressorDictSize 64
 AutoCloseWindow true
 ShowInstDetails nevershow
-!define MUI_ICON "../src/MRdeck/Resources/AppIcon.ico"
-!define MUI_UNICON "../src/MRdeck/Resources/AppIcon.ico"
+!define MUI_ICON "../src/IdleDeck.App/Resources/AppIcon.ico"
+!define MUI_UNICON "../src/IdleDeck.App/Resources/AppIcon.ico"
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
@@ -47,7 +47,7 @@ FunctionEnd
 Section "Programa"
   Call BookIdleAberto
   ${If} $1 = 1
-    MessageBox MB_OKCANCEL|MB_ICONINFORMATION "O programa está aberto. Clique em OK para fechá-lo e continuar.$\r$\n$\r$\nOs preços, as partidas e o histórico guardados continuam." IDOK fechar
+    MessageBox MB_OKCANCEL|MB_ICONINFORMATION "O programa está aberto. Clique em OK para fechá-lo e continuar.$\r$\n$\r$\nSeus logins, regras do Sniper e ajustes não mudam." IDOK fechar
     Abort
     fechar:
     DetailPrint "Fechando o programa…"
@@ -87,7 +87,7 @@ FunctionEnd
 Section "Uninstall"
   Delete "$DESKTOP\${NOME}.lnk"
   Delete "$SMPROGRAMS\${NOME}.lnk"
-  ; os dados ficam em BookIdleData, que é do BookIdle original também: nada ali é apagado
+  ; os logins e os ajustes ficam em BookIdleData, que é do BookIdle original também: nada ali é apagado
   RMDir /r "$INSTDIR"
   DeleteRegKey HKCU "${CHAVE}"
 SectionEnd

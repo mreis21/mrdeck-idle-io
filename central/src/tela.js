@@ -1,80 +1,64 @@
-// ---- A moldura: menu à esquerda, abas em cima, e o que chega do motor ----
-const IC = (d) => { const NS = 'http://www.w3.org/2000/svg'; const s = document.createElementNS(NS, 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('class', 'ic'); s.setAttribute('aria-hidden', 'true'); const p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); s.append(p); return s; };
+// ---- A moldura: abas em cima, como na versão 2, e a conta escolhida à direita ----
 const PAGINAS = {
-  inicio: { nome: 'Início', ic: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z', desenho: telaInicio },
-  meus: { nome: 'Meus Pokémon', ic: 'M5 4h9v14H5zM16 7l4 1-3 13-9-2M8 8h3M8 11h3', desenho: telaMeus },
-  mercado: { nome: 'Mercado', ic: 'M4 20V10M10 20V4M16 20v-7M22 20H2M20 8l-3-3-3 3', desenho: telaMercado, subs: [['radar', 'O que comprar'], ['vender', 'Por quanto vender'], ['precificador', 'Precificador'], ['lucro', 'Lucro'], ['monitor', 'Preços'], ['nivel', 'Nível e preço']] },
-  pvp: { nome: 'PvP', ic: 'M4 4l10 10M4 4v4M4 4h4M20 4L10 14M20 4v4M20 4h-4M8 16l-4 4M16 16l4 4M6 14l4 4M18 14l-4 4', desenho: telaPvp, subs: [['time', 'Meu time'], ['formacoes', 'Formações'], ['forca', 'Força'], ['zmove', 'Z-Move'], ['rivais', 'Adversários'], ['comparar', 'Testar e comparar']] },
-  auto: { nome: 'Automações', ic: 'M12 8a4 4 0 100 8 4 4 0 000-8zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2', desenho: telaAuto },
-  rotina: { nome: 'Rotina', ic: 'M5 5h14v15H5zM8 3v4M16 3v4M8 12l3 3 5-6', desenho: telaRotina },
+  mercado: { desenho: telaMercado, subs: [['resumo', 'Resumo'], ['vale', 'Vale a pena?'], ['precificador', 'Precificador'], ['meus', 'Meus Pokémons'], ['lucro', 'Lucro'], ['monitor', 'Preços'], ['nivel', 'Nível e preço']], conta: ['meus', 'vale'] },
+  pvp: { desenho: telaPvp, subs: [['formacoes', '5 posições'], ['forca', 'Dicas de melhora'], ['zmove', 'Z-Move'], ['comparar', 'Testar e comparar']], conta: ['formacoes', 'forca', 'zmove', 'comparar'] },
+  ranking: { desenho: telaRanking, subs: [['fortes', 'Mais fortes'], ['meta', 'Meta do PvP'], ['mestres', 'Treinadores']], conta: [] },
+  auto: { desenho: telaAuto, subs: [['equipe', 'Subir a Equipe'], ['comprar', 'Radar do RMT'], ['vender', 'Vender'], ['conta', 'Outras automações'], ['rotina', 'Rotina']], conta: ['vender', 'conta'] },
 };
+// cores do tema escolhido no programa
+function pintarTema(cores) {
+  const css = document.documentElement.style;
+  for (const [k, v] of cores) if (/^[a-z0-9-]+$/.test(k) && /^[0-9A-F]{6}$/.test(v)) css.setProperty(`--${k}`, `#${v}`);
+  const a = new Map(cores).get('acento');
+  if (/^[0-9A-F]{6}$/.test(a ?? '')) { css.setProperty('--botao', `color-mix(in srgb, #${a} 78%, #000)`); css.setProperty('--botao2', `color-mix(in srgb, #${a} 55%, #000)`); css.setProperty('--acento', `color-mix(in srgb, #${a} 65%, #fff)`); }
+}
+pintarTema([...new URLSearchParams(location.search)]);
+const [PAG0, SUB0] = location.hash.slice(1).split('/');
+const pagina = PAGINAS[PAG0] ? PAG0 : 'mercado';
 const lembrar = (k, v) => { try { localStorage.setItem(k, v); } catch { /* não lembra */ } };
 const lembrado = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
-let pagina = 'inicio'; let sub = null; let contaSel = Number(lembrado('conta')) || null;
+const ABAS = PAGINAS[pagina].subs; const temAba = (id) => ABAS.some(([x]) => x === id);
+let sub = temAba(SUB0) ? SUB0 : temAba(lembrado(`aba4-${pagina}`)) ? lembrado(`aba4-${pagina}`) : ABAS[0][0];
+let contaSel = Number(lembrado('conta')) || null;
 const contaAtual = () => (E.contas.some((c) => c.id === contaSel) ? contaSel : E.contas[0].id);
-const primeiroSub = (p) => { const l = PAGINAS[p].subs; if (!l) return null; const g = lembrado(`sub-${p}`); return l.some(([id]) => id === g) ? g : l[0][0]; };
-{ const [p, s] = location.hash.slice(1).split('/'); if (PAGINAS[p]) { pagina = p; sub = PAGINAS[p].subs?.some(([id]) => id === s) ? s : primeiroSub(p); } }
+const minhaConta = () => E.contas.find((c) => c.id === contaAtual());
+// Outra página é outra aba do programa: quem troca é ele
 function irPara(p, s = null) {
-  pagina = p; sub = s ?? primeiroSub(p);
-  if (sub) lembrar(`sub-${p}`, sub);
-  rivalCartas = null; escolhido = null;
+  if (p !== pagina) { app.postMessage({ programa: 'aba', pagina: p, sub: s ?? '' }); return; }
+  sub = temAba(s) ? s : ABAS[0][0];
+  lembrar(`aba4-${pagina}`, sub);
   sinal(); desenhar(true);
 }
-function trocarConta(id) { contaSel = Number(id); lembrar('conta', String(id)); escolhido = null; verBanco = false; rivalCartas = null; sinal(); if (E) desenhar(true); }
-
-function lateral() {
-  const p = estadoDosPrecos();
-  $('#lado').replaceChildren(
-    h('.marcal', null, h('img', { src: 'logo.png', alt: '' }), h('div', null, h('b', null, 'MRdeck'), h('small', null, 'Idle IO'))),
-    h('nav', { 'aria-label': 'Telas' }, Object.entries(PAGINAS).map(([k, x]) => h('button.nav', { 'aria-current': pagina === k ? 'page' : null, title: x.nome, onclick: () => irPara(k) }, IC(x.ic), h('span', null, x.nome)))),
-    h('.contasl', null, h('small.fraco', null, 'Conta marcada'), E.contas.map((c) => h('button.contal', { 'aria-pressed': String(c.id === contaAtual()), title: `${c.nome}: ${c.total} fichas`, onclick: () => trocarConta(c.id) }, h('span.nomel', null, c.nome), h('small', null, String(c.total)))),
-      E.contas.length < E.maxContas ? h('button.liso.maisc', { onclick: () => editarConta(null) }, '+ conta') : null),
-    h('.pel', null, h('button.precosl', { class: p.cls, title: `${p.titulo}. Clique para escolher a planilha.`, onclick: seletorDeArquivo }, h('span.ponto', { class: p.cls === 'bom' ? 'on' : '' }), h('span', null, p.titulo)),
-      h('button.apoio', { onclick: abrirApoio, title: 'Me pague um energético' }, h('img', { src: 'energetico.png', alt: '' }), h('span', null, 'Me pague um energético')), h('small.fraco.versao', null, versaoTexto())));
-}
-let VERSAO = null; // { atual, nova: { versao, texto } }
-const versaoTexto = () => (VERSAO?.atual ? `versão ${VERSAO.atual}` : '');
-function abrirApoio() {
-  const d = $('#dlg');
-  d.replaceChildren(h('h1', null, 'Me pague um energético'), h('p', null, 'O MRdeck é grátis. Se ele te ajudou, um Pix de qualquer valor ajuda a continuar.'), h('.pixq', null, h('img', { src: 'pix.png', alt: 'QR code do Pix', width: 230, height: 230 })), h('p', { style: 'text-align:center' }, 'Chave Pix: ', h('b', null, 'mreis2122@gmail.com')), h('.linha', null, h('button', { onclick: () => copiarChave() }, 'Copiar a chave'), h('button.forte', { onclick: () => d.close() }, 'Fechar')));
-  d.oncancel = null; d.showModal();
-}
-async function copiarChave() { try { await navigator.clipboard.writeText('mreis2122@gmail.com'); recado('Chave Pix copiada.', 'venda'); } catch { recado('Não consegui copiar. A chave é mreis2122@gmail.com.', 'atencao'); } }
+function trocarConta(id) { contaSel = Number(id); lembrar('conta', String(id)); sinal(); if (E) desenhar(true); }
 
 function topo() {
-  const l = PAGINAS[pagina].subs ?? [];
-  $('#topo').hidden = !l.length;
-  document.body.classList.toggle('semabas', !l.length);
-  $('#abas').replaceChildren(...l.map(([id, nome]) => h('button', { 'aria-current': sub === id ? 'page' : null, onclick: () => irPara(pagina, id) }, nome)));
+  $('#abas').replaceChildren(...ABAS.map(([id, nome]) => h('button', { 'aria-current': sub === id ? 'page' : null, onclick: () => irPara(pagina, id) }, nome)));
+  const mostra = PAGINAS[pagina].conta.includes(sub) && E.contas.length > 1;
+  $('#contas').hidden = !mostra;
+  if (mostra) $('#contas').replaceChildren(...E.contas.map((c) => h('button', { 'aria-pressed': String(c.id === contaAtual()), title: c.conectada ? `${c.nome}: ligada ao jogo` : `${c.nome}: esperando o jogo`, onclick: () => trocarConta(c.id) }, h('span.ponto', { class: c.conectada ? 'on' : '' }), c.nome)));
 }
-const faixaNova = () => (VERSAO?.nova ? h('.aviso.ok', null, h('.linha.entre', null, h('span', null, h('b', null, `Saiu a versão ${VERSAO.nova.versao}. `), VERSAO.nova.texto ?? ''), h('button.forte', { onclick: () => programa('nova') }, 'Baixar'))) : null);
 
 // ---- Desenho ----
 let ultima = '';
 function desenhar(forca = false) {
-  if (!E) return;
-  const corpo = $('#corpo');
-  const foco = document.activeElement;
-  const chave = `${pagina}/${sub}/${contaAtual()}`;
+  if (!E?.contas?.length) return;
+  const corpo = $('#corpo'); const foco = document.activeElement;
+  const chave = `${sub}/${contaAtual()}`;
   // enquanto você digita ou escolhe algo, a tela não é redesenhada por baixo
   if (!forca && corpo.contains(foco) && /INPUT|SELECT|TEXTAREA/.test(foco.tagName) && foco.type !== 'checkbox' && ultima === chave) return;
-  if (!forca && document.querySelector('#corpo button:active, #lado button:active')) return;
-  lateral(); topo();
-  // chegou outra página do motor: espera os dados dela para não mostrar os da anterior
+  if (!forca && document.querySelector('#corpo button:active, #topo button:active')) return;
+  topo();
   const rolagem = corpo.scrollTop;
-  const x = PAGINAS[pagina].desenho();
-  if (VERSAO?.nova && pagina === 'inicio') x.prepend(faixaNova());
-  corpo.replaceChildren(x);
+  corpo.replaceChildren(PAGINAS[pagina].desenho());
   corpo.scrollTop = ultima === chave ? rolagem : 0;
-  pintarBonecos();
-  pintarNotas();
+  pintarBonecos(); pintarNotas();
   ultima = chave;
 }
 app.addEventListener('message', (ev) => {
   const m = ev.data;
-  if (m.canal === 'resposta') { const ok = pendentes.get(m.pedido); pendentes.delete(m.pedido); ok?.(m); } else if (m.canal === 'versao') { VERSAO = m.dados; if (E) desenhar(); } else if (m.canal === 'arquivo') receberTexto(m.texto, m.nome); else if (m.canal === 'estado') { E = m.dados; if (E.especies) listaEspecies = E.especies; desenhar(); }
+  if (m.canal === 'resposta') { const ok = pendentes.get(m.pedido); pendentes.delete(m.pedido); ok?.(m); } else if (m.canal === 'aviso') recado(m.dados.texto, m.dados.tipo === 'erro' ? 'erro' : 'pvp'); else if (m.canal === 'cores') pintarTema(Object.entries(m.cores)); else if (m.canal === 'ir') { if (temAba(m.sub)) irPara(pagina, m.sub); } else if (m.canal === 'estado') { E = m.dados; if (E.especies) listaEspecies = E.especies; desenhar(); }
 });
-const sinal = () => mandar('sinal', { pagina, sub, conta: pagina === 'mercado' && sub === 'lucro' ? contaHist : E ? contaAtual() : contaSel, visivel: document.visibilityState !== 'hidden' });
+const sinal = () => mandar('sinal', { pagina, sub, conta: E?.contas?.length ? contaAtual() : contaSel, lucro: contaHist, filtro: sub === 'meus' ? { ver: FM.ver, ordem: FM.ordem, tipo: FM.tipo, busca: FM.busca, mostrar: FM.mostrar } : null, visivel: document.visibilityState !== 'hidden' });
 document.addEventListener('visibilitychange', sinal);
 
 // Soltar um arquivo ou apertar Ctrl+V em qualquer lugar
@@ -91,6 +75,6 @@ document.addEventListener('paste', (e) => {
 });
 
 sinal();
-// relógio à parte: com a janela atrás de outra, o relógio da página quase para e o motor acharia que ela travou
+// relógio à parte: com a janela atrás de outra, o relógio da página quase para e o programa acharia que ela travou
 try { new Worker('relogio.js').onmessage = sinal; } catch { setInterval(sinal, 4000); }
 setTimeout(() => { if (!E) $('#corpo').replaceChildren(h('.vazio', null, 'Ainda abrindo os seus dados. Pode levar até um minuto na primeira vez.')); }, 8000);

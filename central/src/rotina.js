@@ -6,7 +6,7 @@ const PADRAO = [
   { id: 'voto', quando: 'dia', nome: 'Votar no jogo', texto: 'Quadradinho VOTE. Um voto por dia para cada nick.' },
   { id: 'planilha', quando: 'dia', nome: 'Baixar a planilha de preços', texto: 'RMT → Tabela de preços → Exportar planilha, e solte o arquivo aqui.' },
   { id: 'bosses', quando: 'virada', nome: 'Bosses da região', texto: 'Cada boss da trinca dá um prêmio (tickets, fragmentos de Mega ou de Z-Move), e às 18:00 os prêmios trocam de boss.' },
-  { id: 'torre', quando: 'virada', nome: 'Torre Eterna', texto: 'Uma entrada por dia, pelo Centro Pokemon.' },
+  { id: 'torre', quando: 'virada', nome: 'Torre Eterna', texto: 'Uma entrada por dia, pelo Centro Pokémon.' },
   { id: 'questssemana', quando: 'semana', nome: 'Quests de PvP da semana', texto: 'São 8, e fecham no domingo à meia-noite junto com a escada.' },
   { id: 'showdown', quando: 'quarta', nome: 'Showdown', texto: 'Quarta, 21:00. Sem shiny, P5, lendário, Outland, Z-Move nem AoE.' },
 ];

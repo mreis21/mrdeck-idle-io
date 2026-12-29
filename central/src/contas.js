@@ -1,5 +1,5 @@
-// As suas contas e os Pokémon que você colou, guardados só neste computador.
-// Nada aqui vem do jogo sozinho: cada Pokémon entra quando você copia a ficha dele no jogo e cola no programa.
+// As suas contas e os Pokémons de cada uma, guardados só neste computador.
+// Com a conta aberta no programa, os Pokémons, o time e as casas são os que o jogo mostra na hora. Fechada, vale a última foto dela.
 const { abrir } = require('./guarda');
 const { carregar, especieDe, nomeDe, STATS } = require('./motor-pvp');
 const { lerFicha } = require('./nucleo-texto');
@@ -7,7 +7,10 @@ const J = require('./nota-jogo');
 
 const MAX_CONTAS = 4; // o limite do jogo por pessoa
 const NIVEL_MIN_PVP = 150;
+const FOTO_MS = 5 * 60e3; // de quanto em quanto tempo a foto da conta vai para o disco
+const FOTO_MAX = 80; // fora do time e da Equipe, só os de maior nível: a conta inteira passa de mil
 const PADRAO = { contas: [], proximo: 1, quietos: {}, rotina: { feitos: {}, minhas: [] }, cfg: { margem: 20, piso: 0 }, itens: {} };
+const PERFIL = /^[A-Za-z0-9_-]{1,32}$/;
 const inteiro = (v, min, max, padrao) => (Number.isFinite(Number(v)) && v !== '' && v !== null ? Math.min(max, Math.max(min, Math.round(Number(v)))) : padrao);
 
 const limpo = (n) => String(n ?? '').toLowerCase().replace(/[^a-z0-9♀♂]+/g, ' ').trim();
@@ -54,72 +57,80 @@ class Contas {
     this.vivas = new Map();
   }
   get d() { return this.guarda.get(); }
-  nova(d, nome) { return { id: d.proximo++, nome: String(nome).trim().slice(0, 24) || 'Conta', nivel: null, pokemons: [], time: [], casas: {}, xpHora: null }; }
+  nova(d, nome) { return { id: d.proximo++, nome: String(nome).trim().slice(0, 24) || 'Conta', nivel: null, pokemons: [], time: [], casas: {}, xpHora: null, perfil: null, aberta: true }; }
+  // As contas abertas no programa: [{ id, nome, perfil }]. O perfil é o do navegador da conta e nunca muda, então é ele que diz quem é quem.
+  ligar(lista) {
+    const abertas = (Array.isArray(lista) ? lista : []).filter((x) => PERFIL.test(x?.perfil ?? '')).slice(0, MAX_CONTAS);
+    const chave = JSON.stringify(abertas.map((x) => [x.id, x.nome, x.perfil]));
+    if (chave === this.ligadas) return false;
+    this.ligadas = chave;
+    this.guarda.mudar((d) => {
+      const livre = (c) => !abertas.some((x) => x.perfil === c.perfil);
+      for (const x of abertas) {
+        let c = d.contas.find((y) => y.perfil === x.perfil) ?? d.contas.find((y) => livre(y) && limpo(y.nome) === limpo(x.nome)) ?? d.contas.find((y) => !y.perfil && y.nome === 'Minha conta' && !y.pokemons.length);
+        if (!c) { if (d.contas.length >= MAX_CONTAS) d.contas.splice(d.contas.findIndex(livre), 1); d.contas.push(c = this.nova(d, x.nome)); }
+        c.perfil = x.perfil; c.nome = String(x.nome).trim().slice(0, 24) || c.nome;
+      }
+      for (const c of d.contas) c.aberta = !livre(c);
+      d.contas.sort((p, q) => { const o = (c) => { const i = abertas.findIndex((x) => x.perfil === c.perfil); return i < 0 ? 99 : i; }; return o(p) - o(q); });
+    });
+    this.doPrograma = new Map(abertas.map((x) => [Number(x.id), this.d.contas.find((c) => c.perfil === x.perfil).id]));
+    for (const id of [...this.vivas.keys()]) if (!this.d.contas.some((c) => c.id === id)) this.vivas.delete(id);
+    return true;
+  }
+  // O número que o programa dá à conta -> o número dela aqui (o histórico e o PvP são guardados por este)
+  daqui(id) { return this.doPrograma?.get(Number(id)) ?? null; }
+  noPrograma(id) { return [...(this.doPrograma ?? [])].find(([, c]) => c === Number(id))?.[0] ?? null; }
+  visiveis() { const l = this.d.contas.filter((c) => c.aberta !== false); return l.length ? l : this.d.contas; }
   achar(id) { const c = this.d.contas.find((x) => x.id === Number(id)); if (!c) throw new Error('Essa conta não existe mais.'); return c; }
-  // A conta no formato que as contas do PvP usam
+  // A conta no formato que as contas do PvP usam. Ligada: o que o jogo mostra agora. Desligada: a última foto.
   viva(id) {
     const c = this.achar(id);
     let v = this.vivas.get(c.id);
-    if (!v) this.vivas.set(c.id, v = { id: c.id, conectada: true, estado: {}, agoraServidor: () => Date.now() });
-    v.estado.level = c.nivel; v.estado.pokemons = c.pokemons;
+    if (!v) this.vivas.set(c.id, v = { id: c.id, conectada: false, estado: { level: c.nivel, pokemons: c.pokemons }, agoraServidor: () => Date.now() });
+    if (!v.conectada) { v.estado.level = c.nivel; v.estado.pokemons = c.pokemons; }
     return v;
   }
-  todas() { return this.d.contas.map((c) => this.viva(c.id)); }
-  rotulo(id) { return this.d.contas.find((c) => c.id === Number(id))?.nome ?? `Conta ${id}`; }
-  info(id) { const c = this.achar(id); return { time: c.time, casas: c.casas, regras: { nivelMin: NIVEL_MIN_PVP }, rank: null }; }
-
-  criar(nome) { if (this.d.contas.length >= MAX_CONTAS) throw new Error('O jogo deixa no máximo 4 contas por pessoa.'); let id; this.guarda.mudar((d) => { const c = this.nova(d, nome || `Conta ${d.contas.length + 1}`); d.contas.push(c); id = c.id; }); return id; }
-  editar(id, { nome, nivel }) { this.achar(id); this.guarda.mudar((d) => { const c = d.contas.find((x) => x.id === Number(id)); if (nome !== undefined && String(nome).trim()) c.nome = String(nome).trim().slice(0, 24); if (nivel !== undefined) c.nivel = nivel === '' || nivel === null ? null : inteiro(nivel, 1, 200000, c.nivel); }); }
-  apagar(id) { if (this.d.contas.length < 2) throw new Error('Precisa ficar pelo menos uma conta.'); this.achar(id); this.vivas.delete(Number(id)); this.guarda.mudar((d) => { d.contas = d.contas.filter((x) => x.id !== Number(id)); }); }
-
-  // Cola uma ou várias fichas. O mesmo Pokémon colado de novo só atualiza (nível, evolução, refino).
-  colar(id, texto) {
-    this.achar(id);
-    const partes = separar(texto);
-    if (!partes.length) throw new Error('Cole aqui a ficha que o jogo copia.');
-    const r = { novos: [], mudados: [], erros: [], avisos: [] };
-    const lidas = [];
-    for (const [i, p] of partes.entries()) {
-      try { const x = doTexto(p, partes.length > 1 ? `Ficha ${i + 1}` : 'Ficha'); if (!x.completa) { r.erros.push(`${x.ficha.nome}: a ficha veio pela metade (${x.avisos.join('; ')}). Copie de novo no jogo.`); continue; } lidas.push(x); } catch (err) { r.erros.push(err.message); }
-    }
-    if (!lidas.length) throw new Error(r.erros[0]);
-    this.guarda.mudar((d) => {
-      const c = d.contas.find((x) => x.id === Number(id));
-      for (const { ficha, avisos } of lidas) {
-        r.avisos.push(...avisos.map((a) => `${ficha.nome}: ${a}`));
-        const outra = d.contas.find((x) => x.id !== c.id && x.pokemons.some((y) => y.id === ficha.id)); // mudou de conta: sai da outra
-        if (outra) { outra.pokemons = outra.pokemons.filter((y) => y.id !== ficha.id); outra.time = outra.time.filter((y) => y !== ficha.id); }
-        const k = c.pokemons.findIndex((y) => y.id === ficha.id);
-        const novo = { ...ficha, em: Date.now() };
-        if (k >= 0) { c.pokemons[k] = novo; r.mudados.push(ficha.nome); } else { c.pokemons.push(novo); r.novos.push(ficha.nome); }
+  pokemons(id) { return this.viva(id).estado.pokemons ?? []; }
+  // Chegou o estado da conta, lido da conexão que o jogo abriu
+  aoVivo(id, e, agora = Date.now()) {
+    const c = this.achar(id); const v = this.viva(id);
+    const primeira = !v.conectada;
+    v.conectada = true;
+    const lista = (e.pokemons ?? []).filter((p) => especieDe(p.speciesId)).map((p) => { const nome = nomeDe(p.speciesId) ?? p.nome; return { ...p, nome }; });
+    v.estado = { ...e, pokemons: lista };
+    if (primeira && c.time.length) { // time montado com fichas coladas na 3.1: o número era outro
+      const tem = new Set(lista.map((p) => p.id));
+      if (c.time.some((x) => !tem.has(x))) {
+        const m = new Map(lista.filter((p) => p.ivs).map((p) => [identidade(p), p.id]));
+        this.guarda.mudar((d) => { const x = d.contas.find((y) => y.id === c.id); const casas = {}; const time = []; for (const t of x.time) { const n = tem.has(t) ? t : m.get(t); if (n) { time.push(n); casas[n] = x.casas[t]; } } x.time = time; x.casas = casas; });
       }
-    });
-    return { ...r, ids: lidas.map((x) => x.ficha.id) };
+    }
+    if (primeira || agora - (v.fotoEm ?? 0) > FOTO_MS || c.nivel !== e.level) { v.fotoEm = agora; this.foto(c.id); }
+    return primeira;
   }
-  nivelar(id, pokemon, nivel) { this.achar(id); this.guarda.mudar((d) => { const p = d.contas.find((x) => x.id === Number(id)).pokemons.find((y) => y.id === Number(pokemon)); if (p) { p.level = inteiro(nivel, 1, 200000, p.level); p.em = Date.now(); } }); }
-  tirar(id, pokemon) { this.achar(id); this.guarda.mudar((d) => { const c = d.contas.find((x) => x.id === Number(id)); c.pokemons = c.pokemons.filter((y) => y.id !== Number(pokemon)); c.time = c.time.filter((y) => y !== Number(pokemon)); delete c.casas[pokemon]; }); }
+  foto(id) {
+    const v = this.vivas.get(Number(id)); if (!v?.conectada) return;
+    const time = new Set(this.achar(id).time);
+    const l = [...v.estado.pokemons].sort((a, b) => Number(time.has(b.id)) - Number(time.has(a.id)) || Number(b.slot != null) - Number(a.slot != null) || b.level - a.level).slice(0, FOTO_MAX);
+    this.guarda.mudar((d) => { const c = d.contas.find((x) => x.id === Number(id)); c.pokemons = l; c.nivel = v.estado.level ?? c.nivel; if (v.estado.nick) c.nick = v.estado.nick; });
+  }
+  caiu(id) { const v = this.vivas.get(Number(id)); if (v?.conectada) { this.foto(id); v.conectada = false; } }
+  // O time de PvP como está no jogo: veio da tela do PvP ou de uma partida
+  timeDoJogo(id, ids, casas, extra = {}) {
+    const c = this.achar(id); const tem = new Set(this.pokemons(id).map((p) => p.id));
+    const time = (ids ?? []).map(Number).filter((x) => tem.has(x)).slice(0, 5);
+    if (!time.length) return false;
+    const k = Object.fromEntries(time.map((x) => [x, Number(casas?.[x] ?? c.casas[x] ?? 0)]));
+    const igual = time.join() === c.time.join() && time.every((x) => c.casas[x] === k[x]);
+    if (igual && !Object.keys(extra).length) return false;
+    this.guarda.mudar((d) => { const x = d.contas.find((y) => y.id === c.id); x.time = time; x.casas = k; x.timeEm = Date.now(); Object.assign(x, extra); });
+    return !igual;
+  }
+  todas() { return this.visiveis().map((c) => this.viva(c.id)); }
+  rotulo(id) { return this.d.contas.find((c) => c.id === Number(id))?.nome ?? `Conta ${id}`; }
+  info(id) { const c = this.achar(id); return { time: c.time, casas: c.casas, regras: { nivelMin: NIVEL_MIN_PVP }, rank: c.rank ?? null, palpite: !!c.palpite }; }
 
-  // O time de PvP que você monta aqui: até cinco, cada um numa casa livre
-  porNoTime(id, pokemon, casaLivre) {
-    const c = this.achar(id); const p = c.pokemons.find((y) => y.id === Number(pokemon));
-    if (!p) throw new Error('Esse Pokémon não está nesta conta.');
-    if (c.time.includes(p.id)) return;
-    if (c.time.length >= 5) throw new Error('O time já tem cinco. Tire um antes.');
-    if (p.level < NIVEL_MIN_PVP) throw new Error(`O Ranqueado pede nível ${NIVEL_MIN_PVP}. ${p.nome} está no ${p.level}.`);
-    this.guarda.mudar((d) => { const x = d.contas.find((y) => y.id === c.id); x.time.push(p.id); x.casas[p.id] = casaLivre(x, p); });
-  }
-  tirarDoTime(id, pokemon) { this.achar(id); this.guarda.mudar((d) => { const c = d.contas.find((x) => x.id === Number(id)); c.time = c.time.filter((y) => y !== Number(pokemon)); delete c.casas[pokemon]; }); }
-  // Põe um Pokémon numa casa; se ela tem dono, os dois trocam
-  mover(id, pokemon, casa) {
-    const c = this.achar(id); casa = Number(casa); pokemon = Number(pokemon);
-    if (!c.time.includes(pokemon) || !(Number.isInteger(casa) && casa >= 0 && casa < 30)) return;
-    this.guarda.mudar((d) => { const x = d.contas.find((y) => y.id === c.id); const dono = x.time.find((y) => y !== pokemon && x.casas[y] === casa); if (dono) x.casas[dono] = x.casas[pokemon]; x.casas[pokemon] = casa; });
-  }
-  usarTime(id, casas) {
-    const c = this.achar(id); const ids = Object.keys(casas).map(Number);
-    if (!ids.length || ids.length > 5 || !ids.every((x) => c.pokemons.some((p) => p.id === x))) throw new Error('Um dos Pokémon desse time não está mais nesta conta.');
-    this.guarda.mudar((d) => { const x = d.contas.find((y) => y.id === c.id); x.time = ids; x.casas = Object.fromEntries(ids.map((i) => [i, Number(casas[i])])); });
-  }
 }
 
 module.exports = { Contas, doTexto, porNome, separar, identidade, MAX_CONTAS, NIVEL_MIN_PVP };

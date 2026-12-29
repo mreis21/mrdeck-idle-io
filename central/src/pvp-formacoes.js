@@ -1,87 +1,101 @@
-// As formações para salvar no jogo e usar no Rodízio de formações dele (PvP → Rodízio, só VIP): até cinco, da mais forte para a mais fraca.
-// Cada uma muda de verdade alguma coisa em relação às outras: um Pokémon diferente, ou o mesmo time em outras casas.
+// As cinco melhores posições para o time que você tem. Os Pokémons são sempre os mesmos cinco: o que muda é a casa de cada um.
+// Procura contra 150 times de treino e dá a nota contra outros 150, que não participaram da procura: assim a primeira não é a que só
+// decorou o treino. São umas 180 mil lutas, um a três minutos.
 const { unidades, nomeDe, carregar } = require('./motor-pvp');
-const { nota10 } = require('./pvp-forca');
+const Treino = require('./treino');
 
 const MAX = 5; // o jogo guarda cinco
-const NOME_MAX = 30;
-const PERTO = 0.025; // até uns dois pontos abaixo da melhor ainda vale a pena rodar
-const topo = (l, rs, n) => l.map((x, i) => [rs[i].s, x]).sort((a, b) => b[0] - a[0]).slice(0, n).map((x) => x[1]);
-const mudou = (a, b) => a.filter((x) => b.find((y) => y.id === x.id)?.casa !== x.casa).length;
+const HORA = 30 * 60e3; // de quanto em quanto tempo ele confere
+const NOVAS = 8; // partidas novas que já valem refazer a conta
+const CFG = { treino: 150, prova: 150, partidas: 80, primeiras: 96, subidas: 5, largo: 24, meio: 48, fino: 300, voltas: 3, nota: 900 };
+const mudou = (a, b) => a.filter((k, i) => k !== b[i]).length;
+const FILEIRAS = [6, 14, 22, 26, 30]; // onde cada fileira do tabuleiro acaba
+const fileiraDe = (k) => FILEIRAS.findIndex((f) => k < f);
+const juntar = (l) => (l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} e ${l.at(-1)}`);
+const nums = (l) => l.map((x) => x.id).sort((a, b) => a - b).join();
 
 const METODOS = {
   formacoesDe(c) {
     const r = this.de(c.id).formacoes;
     if (!r) return null;
-    const tem = new Set((c.estado?.pokemons ?? []).map((p) => p.id));
-    return { ...r, velha: r.lista.some((f) => f.time.some((x) => !tem.has(x.id))) };
+    const agora = nums(this.time(c) ?? []);
+    return { ...r, outro: !!agora && r.base !== agora };
   },
-  async verFormacoes(c) {
-    const { luta, banco } = this.lutadores(c);
-    const gs = this.exigeAdversarios(c.id);
-    await this.quandoDer();
-    return this.comVez(c.id, 'Montando as formações do Rodízio', async (prog) => {
-      const { BP } = carregar();
-      const pool = this.amostra(gs);
-      const todos = [...luta, ...banco];
-      const ch = await this.duelos(todos.map((x) => x.entrada), pool);
-      todos.forEach((x, i) => { x.duelo = ch[i]; });
-      banco.sort((a, b) => b.duelo - a.duelo);
-      prog(0.1);
-      const casas = luta.map((x) => x.casa);
-      const melhor = await this.melhorTimeDaConta(c, { luta, banco: banco.slice(0, 12), casas, gs, prog: (v) => prog(0.1 + 0.4 * Math.max(0, (v - 0.6) / 0.4)) });
-      const porId = new Map(todos.map((x) => [x.id, x]));
-      const primeiro = melhor?.time ? { m: melhor.time.map((x) => porId.get(x.id)), k: melhor.time.map((x) => x.casa) } : { m: luta, k: casas };
-
-      const separa = gs.length >= 24;
-      const busca = separa ? gs.filter((_, i) => i % 3 !== 2) : gs;
-      const prova = separa ? gs.filter((_, i) => i % 3 === 2) : gs;
-      const usar = (m, k, g) => { const b = this.bancaDe(g); this.simulador.preparar(unidades(m.map((x) => x.entrada), k), b.bs); return b; };
-      const porCasa = (l, n, ini, placar) => this.simulador.avaliar(l.map((x) => [...x]), n, ini, placar);
-      // a melhor posição de um grupo, saindo de vários lugares do tabuleiro
-      const posicoes = async (m, k, quantas, semente) => {
-        usar(m, k, busca);
-        const de = [k, ...this.variadas(m.map((x) => x.entrada), k)];
-        const inicio = topo(de, await porCasa(de, 120, semente, false), quantas);
-        const out = [];
-        for (const [i, x] of inicio.entries()) out.push(await this.subir(x, porCasa, BP.vizinhos, semente + (i + 1) * 1e6, 3));
-        return out;
-      };
-      const cands = [primeiro, ...(primeiro.m === luta ? [] : [{ m: luta, k: casas }])];
-      for (const k of await posicoes(primeiro.m, primeiro.k, 3, 61e6)) cands.push({ m: primeiro.m, k });
-      prog(0.65);
-      // o mesmo time com um a menos, trocado pelo melhor de fora: as três trocas que menos perdem
-      const fora = todos.filter((x) => !primeiro.m.includes(x)).sort((a, b) => b.duelo - a.duelo).slice(0, 6);
-      const trocas = fora.flatMap((b) => primeiro.m.map((_, i) => ({ m: primeiro.m.map((x, j) => (j === i ? b : x)), k: primeiro.k })));
-      if (trocas.length) {
-        const n = usar(primeiro.m, primeiro.k, busca).bs.length;
-        const rs = await this.simulador.avaliar(trocas.map((x) => unidades(x.m.map((y) => y.entrada), x.k)), Math.max(300, n * 2), 66e6, false, true);
-        for (const [i, x] of topo(trocas, rs, 3).entries()) { const [k] = await posicoes(x.m, x.k, 1, 70e6 + i * 5e6); cands.push({ m: x.m, k }); prog(0.7 + 0.07 * (i + 1)); }
+  async verFormacoes(c, { fundo = false, cfg = CFG } = {}) {
+    const luta = this.exigeTime(c); const palpite = !!this.info.get(c.id)?.palpite;
+    return this.comVez(c.id, 'Procurando as 5 melhores posições', async (prog) => {
+      const { BP, T, U } = carregar();
+      const es = luta.map((x) => x.entrada); const hoje = luta.map((x) => x.casa); const as = this.assinatura(c);
+      const busca = this.bancaDe(this.treino(luta, cfg.treino, 1)).bs; const prova = this.bancaDe(this.treino(luta, cfg.prova, 2)).bs;
+      const base = unidades(es, hoje);
+      this.simulador.preparar(base, busca);
+      const { espelhar } = require('./pvp');
+      const av = async (l, n, ini) => { const rs = await this.simulador.avaliar(l, n, ini); return l.map((k, i) => [rs[i].s / n, k]).sort((a, b) => b[0] - a[0]); };
+      // de onde começar: a posição de agora, a natural pelo papel de cada um, as espelhadas e outras sorteadas pelo costume do papel
+      const rnd = Treino.sorteio(20261227); const natural = T.posicionar(es.map(() => null), es.map((e) => U.baseStats(e)));
+      const de = [hoje, espelhar(hoje), natural, espelhar(natural)].filter((k) => new Set(k).size === k.length);
+      while (de.length < cfg.partidas) de.push(Treino.casasPeloPapel(es, rnd));
+      const inicio = [];
+      for (const [, k] of await av(de, cfg.primeiras, 0)) if (inicio.length < cfg.subidas && inicio.every((x) => mudou(x, k) >= 2)) inicio.push(k);
+      prog(0.05);
+      const boas = new Map([[hoje.join(), hoje]]); const guardar = (k) => boas.set(k.join(), k);
+      for (const [s, comeco] of inicio.entries()) {
+        let k = comeco;
+        for (let v = 0; v < cfg.voltas; v++) {
+          // todas as posições vizinhas (um muda de casa, ou dois trocam), afunilando até as que ganham de verdade
+          const ini = (s * 10 + v + 1) * 1e5;
+          let l = (await av(BP.vizinhos(k).map((x) => [...x]), cfg.largo, ini)).slice(0, 40).map((x) => x[1]);
+          l = (await av(l, cfg.meio, ini + 1e4)).slice(0, 10).map((x) => x[1]);
+          const r = await av([k, ...l], cfg.fino, ini + 2e4);
+          r.slice(0, 3).forEach((x) => guardar(x[1]));
+          prog(0.05 + 0.85 * ((s * cfg.voltas + v + 1) / (inicio.length * cfg.voltas)));
+          if (r[0][1] === k) break;
+          k = r[0][1];
+        }
+        guardar(k);
       }
-      // a nota final é contra times que não participaram da busca
-      const b = usar(primeiro.m, primeiro.k, prova);
-      const N = Math.max(1500, b.bs.length * 8);
-      const rs = await this.simulador.avaliar(cands.map((x) => unidades(x.m.map((y) => y.entrada), x.k)), N, 90e6, true, true);
-      const ordem = cands.map((x, i) => ({ s: rs[i].s / N, pl: rs[i].pl, time: x.m.map((y, j) => ({ id: y.id, nome: y.ficha.nome ?? nomeDe(y.entrada.especie), especie: y.entrada.especie, shiny: !!y.ficha.shiny, nivel: y.entrada.nivel, casa: x.k[j] })) })).sort((x, y) => y.s - x.s);
+      // a nota, contra os times que ficaram de fora da procura
+      this.simulador.preparar(base, prova);
+      const notas = await av([...boas.values()], cfg.nota, 9e7);
+      const agora = notas.find((x) => x[1].join() === hoje.join())[0];
       const lista = [];
-      for (const f of ordem) if (lista.length < MAX && lista.every((g) => f.time.some((x) => !g.time.some((y) => y.id === x.id)) || mudou(f.time, g.time) >= 2)) lista.push(f);
-      const contra = (f) => { const m = prova.map(() => [0, 0]); f.pl.forEach((v, i) => { const x = m[b.dono[i % b.bs.length]]; x[0] += v; x[1]++; }); return m.map(([s, n]) => (n ? s / n : 0)); };
-      const base = contra(lista[0]);
-      const r = { em: Date.now(), adversarios: gs.length, provas: prova.length, lista: lista.map((f, i) => {
-        const d = i ? this.diferenca(lista[0].pl, f.pl) : { media: 0, margem: 0 };
-        const cc = contra(f);
-        const bom = i ? prova.map((g, j) => ({ nick: g.nick, sobe: cc[j] - base[j], chance: cc[j] })).filter((x) => x.sobe > 0.15).sort((x, y) => y.sobe - x.sobe).slice(0, 3) : [];
-        const novos = i ? f.time.filter((x) => !lista[0].time.some((y) => y.id === x.id)) : [];
-        return { nome: (i === 0 ? 'MR 1 Principal' : novos.length ? `MR ${i + 1} com ${novos[0].nome}` : `MR ${i + 1} Outra posição`).slice(0, NOME_MAX), chance: f.s, nota: nota10(f.s), perde: Math.max(0, -d.media), margem: d.margem, bom, novos: novos.map((x) => x.nome), time: f.time };
-      }) };
-      const perto = r.lista.filter((f) => f.perde <= PERTO).length;
-      // o adversário muda a cada partida, então rodar não aumenta a chance: só esconde a sua posição de quem você enfrenta sempre
-      r.modo = perto >= 2 ? { id: 'winrate', nome: 'Winrate', usar: perto } : { id: 'nenhum', nome: 'Desligado', usar: 1 };
+      for (const minimo of [2, 1]) for (const x of notas) if (lista.length < MAX && !lista.includes(x) && lista.every((y) => mudou(y[1], x[1]) >= minimo)) lista.push(x);
+      lista.sort((a, b) => b[0] - a[0]);
+      const r = {
+        em: Date.now(), vistas: this.partidas?.vistas(c.id) ?? 0, reais: this.partidas?.times(c.id).length ?? 0, base: nums(luta), as, palpite, hoje: palpite ? null : agora, lutas: cfg.nota,
+        lista: lista.map(([chance, k]) => ({ chance, frase: this.fraseDe(luta, k), time: luta.map((x, i) => ({ id: x.id, nome: x.ficha.nome ?? nomeDe(x.entrada.especie), especie: x.entrada.especie, shiny: !!x.ficha.shiny, nivel: x.entrada.nivel, casa: k[i] })) })),
+      };
       this.de(c.id).formacoes = r;
       this.salvar();
       return r;
-    });
+    }, fundo);
+  },
+  // O que a posição faz, em poucas palavras: quem segura a frente
+  fraseDe(luta, k) {
+    const nome = (i) => luta[i].ficha.nome ?? nomeDe(luta[i].entrada.especie);
+    const menor = Math.min(...k.map(fileiraDe)); const frente = k.map((q, i) => [q, i]).filter(([q]) => fileiraDe(q) === menor).sort((a, b) => a[0] - b[0]).map(([, i]) => nome(i));
+    return frente.length >= luta.length ? 'todos na mesma fileira' : `${juntar([...new Set(frente)].map((x) => { const q = frente.filter((y) => y === x).length; return q > 1 ? `${q} ${x}` : x; }))} na frente`;
+  },
+
+  // ---- Sozinho, de 30 em 30 minutos: refaz se o seu time mudou ou se você já jogou outras tantas partidas ----
+  // o nível entra em degraus de 5%: subir um pouco não muda a melhor posição
+  assinatura(c) { return (this.time(c) ?? []).map((x) => `${x.id}:${Math.floor(Math.log(Math.max(1, x.ficha.level)) / Math.log(1.05))}:${x.ficha.speciesId}:${x.ficha.tmElemental ?? ''}`).sort().join(); },
+  horaDe(c, agora = Date.now()) {
+    const d = this.de(c.id); const f = d.formacoes; const h = d.hora ?? {};
+    const em = Math.max(f?.em ?? 0, h.em ?? 0);
+    if (f && this.formacoesDe(c).outro && !this.info.get(c.id)?.palpite && !h.erro) return { ultima: em, proxima: agora, conferida: null, erro: null }; // você pôs outro time no jogo
+    return { ultima: em || null, proxima: em ? em + HORA : agora, conferida: h.igual ? h.em : null, erro: h.erro ?? null };
+  },
+  async rodarHora(c, agora = Date.now()) {
+    const d = this.de(c.id); const f = this.formacoesDe(c);
+    if ((this.time(c) ?? []).length < 3 || agora < this.horaDe(c, agora).proxima || this.ocupado || this.esperando) return null;
+    if (f && f.as === this.assinatura(c) && (this.partidas?.vistas(c.id) ?? 0) - (f.vistas ?? 0) < NOVAS) { d.hora = { em: agora, igual: true }; this.salvar(); this.emit('mudou'); return { igual: true }; }
+    try {
+      const r = await this.verFormacoes(c, { fundo: true });
+      d.hora = { em: Date.now() }; this.salvar();
+      return { r, ganho: r.hoje === null ? null : r.lista[0].chance - r.hoje };
+    } catch (err) { if (err.cedeu) return { cedeu: true }; d.hora = { em: agora, erro: err.message }; this.salvar(); return { erro: err.message }; }
   },
 };
 
-module.exports = { METODOS };
+module.exports = { METODOS, CFG, HORA, fileiraDe };

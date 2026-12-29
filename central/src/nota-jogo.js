@@ -38,6 +38,13 @@ function poderDe(f) {
   const d = dados(f);
   return d ? Math.round(Number(f.level) * 10 * Math.max(0, escala(d.s * (lendario(f.speciesId) ? 4 : 1)))) : null;
 }
+// O máximo de força que uma espécie alcança com essa potência: tudo 32, qualidade 1,8 e muito refino (o maior visto no jogo é 35). Serve de teto:
+// quem o jogo ainda não mostrou não pode passar de nível × 10 × isto.
+function forcaMax(especie, potencia, shiny) {
+  const e = especieDe(especie); if (!e) return 0;
+  const mult = POTENCIA[potencia - 1] * (shiny ? 3 : 1) * (lendario(e.id) ? 4 : 1);
+  return Math.max(0, escala(soma([e.b[0] + 45, ...e.b.slice(1, 6)], TODOS(32), 1.8, mult)));
+}
 // A nota que o jogo mandou; se ele não mandou, a nossa conta
 const notaCerta = (f) => (Number(f?.nota) > 0 ? Number(f.nota) : notaDe(f));
 
@@ -74,4 +81,4 @@ function potencial(f) {
   return { ...m, nome: nomeDe(m.especie) };
 }
 
-module.exports = { notaDe, notaCerta, poderDe, potencial, caminhos, familia, ehMega, APTO, PISO_EVOLUCAO };
+module.exports = { quadruplo: lendario, forcaMax, notaDe, notaCerta, poderDe, potencial, caminhos, familia, ehMega, APTO, PISO_EVOLUCAO };

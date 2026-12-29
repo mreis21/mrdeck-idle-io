@@ -12,7 +12,7 @@ function h(tag, attrs, ...filhos) {
     else if (k in el && typeof v !== 'string') el[k] = v;
     else el.setAttribute(k, v === true ? '' : v);
   }
-  el.append(...filhos.flat(3).filter((x) => x !== null && x !== undefined && x !== false).map((x) => (x instanceof Node ? x : String(x))));
+  el.append(...filhos.flat(Infinity).filter((x) => x !== null && x !== undefined && x !== false).map((x) => (x instanceof Node ? x : String(x))));
   return el;
 }
 const I = (n) => Math.round(n).toLocaleString('pt-BR');
@@ -32,7 +32,7 @@ let E = null; // último estado
 let listaEspecies = null;
 
 // ---- Conversa com o motor ----
-// Cada pedido leva um número e espera a resposta com o mesmo número. O que é do programa (abrir o jogo no navegador) vai separado.
+// Cada pedido leva um número e espera a resposta com o mesmo número. Trocar de aba do programa vai separado.
 const app = window.chrome.webview;
 const pendentes = new Map();
 let proximo = 1;
@@ -41,7 +41,6 @@ function mandar(acaoNome, dados) {
   app.postMessage({ acao: acaoNome, dados, pedido, nova: !listaEspecies });
   return new Promise((ok) => pendentes.set(pedido, ok));
 }
-const programa = (faz, alvo) => app.postMessage({ programa: faz, ...(alvo ? { alvo } : {}) });
 async function acao(nome, dados) {
   const r = await mandar(nome, dados);
   if (r?.erro) { recado(r.erro, 'erro'); return null; }
@@ -78,6 +77,17 @@ async function copiar(texto, oque = 'Copiado') {
 // O valor que vai no campo do jogo, com um botão que copia só os números
 const copiavel = (v, mostra, oque) => h('button.copia', { title: 'Copiar', onclick: () => copiar(v, oque) }, mostra);
 const CONF = { alta: ['bom', 'preço bem conhecido'], media: ['', 'preço razoável'], baixa: ['ruim', 'preço incerto'], nenhuma: ['ruim', 'sem vendas'] };
+// "400.000", "400 mil", "1,5 mi", "400k" → número
+function lerNumero(t) { const x = /^([\d.,\s]+)\s*(k|mil|mi|m|kk|bi|b)?$/i.exec(String(t ?? '').trim()); if (!x) return NaN; const vez = { k: 1e3, mil: 1e3, mi: 1e6, m: 1e6, kk: 1e6, bi: 1e9, b: 1e9 }[(x[2] ?? '').toLowerCase()] ?? 1; const n = x[1].replace(/\s/g, ''); return Math.round(Number(/[.,]\d{3}(?:\D|$)/.test(n) ? n.replace(/[.,](?=\d{3}(?:\D|$))/g, '').replace(',', '.') : n.replace(',', '.')) * vez); }
+// O que está por trás do preço: a faixa, a venda dele mesmo, um igual à venda e o aviso de raro
+function porqueDoPreco(p) {
+  const x = p?.melhor ? p[p.melhor] : null; if (!x?.justo) return null; const m = p.melhor; const l = [];
+  if (x.propria) l.push(h('li', null, x.propria.dito ? 'Ele já foi vendido por cerca de ' : 'Ele já foi vendido por ', h('b', null, dinc(x.propria.v, x.propria.m)), x.propria.dito ? ', segundo quem viu a venda.' : ` (${quando(x.propria.em)}, no nível ${I(x.propria.l)}).`));
+  if (x.teto) l.push(h('li', null, 'Há um igual ou melhor no RMT por ', h('b', null, dinc(x.teto.preco, m)), `, nível ${I(x.teto.nivel)}: ninguém deve pagar mais que isso.`));
+  if (x.raro) l.push(h('li', null, 'Raríssimo: quase não há venda igual para comparar, e o preço final é o que os dois combinarem.'));
+  l.push(h('li', null, `Costuma ficar entre ${curto(x.baixo)} e ${dinc(x.alto, m)}`, x.n ? `, com ${I(x.n)} ${x.n === 1 ? 'venda parecida' : 'vendas parecidas'}.` : '. Sem venda parecida: vem do que o mercado paga por nível, nota, potência e família.'));
+  return h('ul.porque', null, l);
+}
 const selo = (c) => h('span.selo', { class: CONF[c]?.[0] ?? '' }, CONF[c]?.[1] ?? c);
 const IVS = { hp: 'HP', atk: 'Atq', def: 'Def', spAtk: 'AtqEsp', spDef: 'DefEsp', speed: 'Vel' };
 function celIvs(f, iv) {
@@ -145,7 +155,7 @@ function boneco(especie, shiny, cls = '') {
   return h(`span.boneco${shiny ? '.sh' : ''}${cls}`, { 'data-b': k, ...(shiny ? { title: 'Shiny' } : { 'aria-hidden': 'true' }) }, bonecosProntos.has(k) ? figura(bonecosProntos.get(k)) : null);
 }
 async function pintarBonecos() {
-  const faltam = [...new Set([...document.querySelectorAll('.boneco:empty')].map((x) => x.dataset.b))].filter((k) => Date.now() - (bonecosPedidos.get(k) ?? 0) > 60e3);
+  const faltam = [...new Set([...document.querySelectorAll('.boneco[data-b]:empty')].map((x) => x.dataset.b))].filter((k) => Date.now() - (bonecosPedidos.get(k) ?? 0) > 60e3);
   for (let i = 0; i < faltam.length; i += 20) {
     const lote = faltam.slice(i, i + 20);
     for (const k of lote) bonecosPedidos.set(k, Date.now());
@@ -153,23 +163,28 @@ async function pintarBonecos() {
     for (const [k, v] of Object.entries(r?.r ?? {})) {
       if (!v) continue;
       bonecosProntos.set(k, v);
-      for (const el of document.querySelectorAll('.boneco:empty')) if (el.dataset.b === k) { el.append(figura(v)); el.closest('.casa')?.classList.add('comboneco'); }
+      for (const el of document.querySelectorAll('.boneco[data-b]:empty')) if (el.dataset.b === k) { el.append(figura(v)); el.closest('.casa')?.classList.add('comboneco'); }
     }
   }
 }
 const comBoneco = (especie, shiny, ...resto) => h('.quem', null, boneco(especie, shiny), h('div', null, ...resto));
-// time: [{ id, nome, especie, shiny, casa, luta }]; casas: posição a mostrar no lugar da deles; antes: marca quem mudou de casa.
-// mexe: { sel, casa(k, p), soltar(id, k) }: deixa clicar nas casas e arrastar, para montar o time.
+// O tabuleiro do PvP como ele é no jogo: piso de madeira na água, o adversário em cima, a fileira 1 na frente e o treinador embaixo.
+// time: [{ id, nome, especie, shiny, casa }]; casas: posição a mostrar no lugar da deles; antes: marca quem mudou de casa ('antes': usa casaAntes).
+// mexe: { sel, casa(k, p), soltar(id, k) }: deixa clicar nas casas e arrastar.
+const COLUNA0 = [2, 1, 1, 3, 3]; // em que coluna do tabuleiro de oito cada fileira começa
+const fileiraDe = (k) => { let f = 0; while (k >= FILEIRAS[f]) k -= FILEIRAS[f++]; return [f, k]; };
+const ondeFica = (casa) => { const [f, k] = fileiraDe(casa); return `${f + 1}ª fileira, ${k + 1}ª casa`; };
 function tabuleiro(time, casas, antes, cls = '', titulo = 'lado do adversário', mexe = null) {
   let k = 0;
-  return h(`.tab${cls}`, null, titulo ? h('.fraco', { style: 'text-align:center' }, titulo) : null, FILEIRAS.map((n) => h('.f', null, Array.from({ length: n }, () => {
+  return h(`.tab.jogo${cls}`, null, titulo ? h('.ladot', null, titulo) : null, h('span.meiabola', { 'aria-hidden': 'true' }), FILEIRAS.map((n, f) => h('.f', { style: `--c0:${COLUNA0[f]}` }, h('span.nf', { 'aria-hidden': 'true' }, String(f + 1)), Array.from({ length: n }, () => {
     const casa = k++;
     const p = time.find((x) => (casas[x.id] ?? x.casa) === casa);
-    const at = { class: p ? `tem ${bonecosProntos.has(chaveBoneco(p.especie, p.shiny)) ? 'comboneco' : ''} ${antes && p.casa !== casa ? 'mudou' : ''} ${mexe?.sel === p.id ? 'escolhida' : ''}` : mexe?.sel ? 'alvo' : '', title: p ? `${p.nome ?? 'Pokémon'} na casa ${casa + 1}` : `casa ${casa + 1}` };
+    const mudou = p && (antes === 'antes' ? p.casaAntes !== casa : antes && p.casa !== casa);
+    const at = { class: p ? `tem ${bonecosProntos.has(chaveBoneco(p.especie, p.shiny)) ? 'comboneco' : ''} ${mudou ? 'mudou' : ''} ${mexe?.sel === p.id ? 'escolhida' : ''}` : mexe?.sel ? 'alvo' : '', title: p ? `${p.nome ?? 'Pokémon'}: ${ondeFica(casa)}` : ondeFica(casa) };
     const dentro = p ? [boneco(p.especie, p.shiny), h('span.nm', null, p.nome ?? '?')] : '';
     if (!mexe) return h('.casa', at, dentro);
-    return h('button.casa', { ...at, 'aria-label': p ? `${p.nome}, casa ${casa + 1}` : `casa ${casa + 1}, livre`, draggable: p ? 'true' : null, onclick: () => mexe.casa(casa, p), ondragstart: (e) => { if (p) { e.dataTransfer.setData('text/x-casa', String(p.id)); e.dataTransfer.effectAllowed = 'move'; } }, ondragover: (e) => { if (e.dataTransfer.types.includes('text/x-casa')) e.preventDefault(); }, ondrop: (e) => { const id = Number(e.dataTransfer.getData('text/x-casa')); if (id) { e.preventDefault(); e.stopPropagation(); mexe.soltar(id, casa); } } }, dentro);
-  }))));
+    return h('button.casa', { ...at, 'aria-label': p ? `${p.nome}, ${ondeFica(casa)}` : `${ondeFica(casa)}, livre`, draggable: p ? 'true' : null, onclick: () => mexe.casa(casa, p), ondragstart: (e) => { if (p) { e.dataTransfer.setData('text/x-casa', String(p.id)); e.dataTransfer.effectAllowed = 'move'; } }, ondragover: (e) => { if (e.dataTransfer.types.includes('text/x-casa')) e.preventDefault(); }, ondrop: (e) => { const id = Number(e.dataTransfer.getData('text/x-casa')); if (id) { e.preventDefault(); mexe.soltar(id, casa); } } }, dentro);
+  }))), h('span.treinador', { 'aria-hidden': 'true' }));
 }
 const placar = (v, n) => h('span', { class: n < 2 ? '' : v / n >= 0.6 ? 'bom' : v / n <= 0.4 ? 'ruim' : '' }, `${v} de ${n}`);
 const TIPOS_PT = { NORMAL: 'Normal', FIRE: 'Fogo', WATER: 'Água', ELECTRIC: 'Elétrico', GRASS: 'Planta', ICE: 'Gelo', FIGHTING: 'Lutador', POISON: 'Veneno', GROUND: 'Terra', FLYING: 'Voador', PSYCHIC: 'Psíquico', BUG: 'Inseto', ROCK: 'Pedra', GHOST: 'Fantasma', DRAGON: 'Dragão', DARK: 'Sombrio', STEEL: 'Aço', FAIRY: 'Fada' };

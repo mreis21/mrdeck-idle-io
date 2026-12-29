@@ -1,5 +1,5 @@
 // Compras e vendas das SUAS contas no mercado, guardadas neste computador, e o lucro por período.
-//   - entram pela planilha de preços do jogo, nas linhas em que o vendedor ou o comprador é uma conta sua, ou anotadas por você;
+//   - entram pelo histórico do mercado que você abre no jogo, pelas compras que o jogo confirma, pela planilha de preços ou anotadas por você;
 //   - lucro de revenda = o que entrou (já sem a taxa) menos o que você pagou pela mesma coisa;
 //   - o que foi vendido sem compra no mercado (capturado, caçado) aparece como venda, separado do lucro de revenda.
 const fs = require('fs');
@@ -8,6 +8,24 @@ const N = require('./nucleo-mercado');
 const MAX_DIAS = 100;
 const MAX_LINHAS = 20000;
 const PERTO_MS = 5 * 60e3;
+const instante = (v) => (typeof v === 'number' ? v : Date.parse(v));
+const itemDe = (d) => { const x = /^\s*([\d.]+)\s*[×x]\s+(.+)$/.exec(String(d ?? '')); return x ? { qtd: Number(x[1].replace(/\./g, '')) || 1, nome: x[2].trim() } : null; };
+
+// O jogo diz de que lado a conta estava de mais de um jeito possível: usa o que vier e, sem nada, a taxa (só quem vende paga)
+function ladoDe(l, nick) {
+  const eu = String(nick ?? '').toLowerCase();
+  const nome = (v) => String(typeof v === 'object' && v ? v.nick ?? v.nome ?? '' : v ?? '').toLowerCase();
+  const txt = [l.lado, l.papel, l.op, l.operacao, l.acao, l.sentido, l.evento, l.k, l.direcao].filter((x) => typeof x === 'string').join(' ').toLowerCase();
+  if (/compr|buy/.test(txt)) return 'compra';
+  if (/vend|sell|sold/.test(txt)) return 'venda';
+  for (const k of ['vendi', 'souVendedor', 'venda']) if (typeof l[k] === 'boolean') return l[k] ? 'venda' : 'compra';
+  for (const k of ['comprei', 'souComprador', 'compra']) if (typeof l[k] === 'boolean') return l[k] ? 'compra' : 'venda';
+  if (eu && nome(l.vendedor) === eu) return 'venda';
+  if (eu && nome(l.comprador) === eu) return 'compra';
+  if (l.valor !== undefined && l.valor !== null) return Number(l.valor) >= 0 && Number(l.valor) < Number(l.bruto) ? 'venda' : 'compra';
+  return null;
+}
+
 class Historico {
   constructor(arquivo) {
     this.arquivo = arquivo;
@@ -22,6 +40,45 @@ class Historico {
   }
 
   // Linhas suas achadas na planilha. A mesma venda pode já estar aqui (de outra planilha ou do MRdeck antigo): conta, lado, moeda,
+  // Linhas do histórico do jogo. Devolve quantas eram novas.
+  somar(conta, nick, linhas, regras) {
+    let novas = 0;
+    for (const l of Array.isArray(linhas) ? linhas : []) {
+      const bruto = Number(l?.bruto ?? l?.total);
+      const em = instante(l?.em);
+      if (!l?.id || !(bruto > 0) || !(em > 0)) continue;
+      const lado = ladoDe(l, nick);
+      if (!lado) continue;
+      const id = `${conta}:${lado[0]}:${l.id}`;
+      if (this.ids.has(id)) continue;
+      const it = l.ficha ? null : itemDe(l.descricao);
+      const moeda = l.moeda === 'orb' ? 'orb' : 'gold'; const min = Math.floor(em / 60e3);
+      if (this.linhas.some((x) => x.conta === conta && x.lado === lado && x.moeda === moeda && x.bruto === bruto && !x.visto && Math.floor(x.em / 60e3) === min)) continue; // já veio pela planilha
+      const r = { id, conta, em, lado, tipo: l.ficha || l.pokemonId ? 'pokemon' : 'item', nome: l.ficha?.nome ?? it?.nome ?? String(l.descricao ?? 'Item').slice(0, 60), qtd: it?.qtd ?? (Number(l.qtd) || 1), moeda, bruto,
+        valor: lado === 'venda' ? Number(l.valor) > 0 ? Number(l.valor) : N.liquido(bruto, moeda, N.regrasPara(l.tipo ?? (l.pokemonId || l.ficha ? 'pokemon' : 'item'), regras)) : bruto, pid: Number(l.pokemonId ?? l.ficha?.id) || null, nivel: Number(l.ficha?.level) || null };
+      if (lado === 'compra') this.linhas = this.linhas.filter((x) => { const igual = x.visto && x.conta === conta && x.moeda === moeda && x.bruto === bruto && Math.abs(x.em - em) < PERTO_MS; if (igual) this.ids.delete(x.id); return !igual; });
+      this.linhas.push(r);
+      this.ids.add(id);
+      novas++;
+    }
+    if (novas) this.arrumar();
+    return novas;
+  }
+
+  // Compra que o programa viu o jogo confirmar (sua ou do Radar do RMT)
+  somarCompra(conta, e, agora = Date.now()) {
+    const bruto = Number(e.total);
+    if (!(bruto > 0)) return false;
+    const moeda = e.moeda === 'orb' ? 'orb' : 'gold';
+    if (this.linhas.some((x) => x.lado === 'compra' && x.conta === conta && x.moeda === moeda && x.bruto === bruto && Math.abs(x.em - agora) < (x.visto ? 1500 : PERTO_MS))) return false;
+    const it = itemDe(e.descricao);
+    const id = `${conta}:v:${agora}:${bruto}`;
+    this.linhas.push({ id, conta, em: agora, lado: 'compra', tipo: it && !e.pid ? 'item' : 'pokemon', nome: e.nome ?? it?.nome ?? String(e.descricao ?? 'Compra').slice(0, 60), qtd: it?.qtd ?? 1, moeda, bruto, valor: bruto, pid: e.pid ?? null, nivel: e.nivel ?? null, visto: 1 });
+    this.ids.add(id);
+    this.arrumar();
+    return true;
+  }
+
   // valor e minuto iguais. Devolve quantas eram novas.
   somarPlanilha(linhas) {
     const chave = (l) => `${l.conta}|${l.lado}|${l.moeda}|${l.bruto}|${l.qtd}|${Math.floor(l.em / 60e3)}`;
