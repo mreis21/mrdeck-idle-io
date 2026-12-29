@@ -137,7 +137,7 @@ function arena(l, esp, premia, total) {
   const rmt = D.vivo ?? D.rmt?.em ?? L.reduce((m, x) => (x.a ? Math.max(m, x.a[2]) : m), 0);
   return h('section.arena', { style: `--cor:${cor}`, class: tres.length < 3 ? 'poucos' : '' }, h('div.piso', { 'aria-hidden': 'true' }), h('div.dentro', null,
     h('div.fala', null, h('h1', null, tituloDe(esp)), h('p', null, F.poke || F.tipo || F.raro || F.evo || F.rmt || F.ordem !== 'forte' ? `${total && l.length >= total ? `Os ${I(l.length)} primeiros` : plural(l.length, 'Pokémon', 'Pokémons')}.` : `${I(L.length)} Pokémons de ${I(porDono.size)} treinadores, com o dono, a nota e o preço.`),
-      h('p.lido', null, D.vivo ? `Preços lidos do seu jogo ${quando(D.vivo)}.` : `RMT lido ${quando(rmt)}.`, ' ', h('button.link', { type: 'button', onclick: abrirAoVivo }, 'Atualizar com o meu jogo'))),
+      h('p.lido', null, D.vivo ? `Preços lidos do seu jogo ${quando(D.vivo)}.` : `RMT lido ${quando(rmt)}.`, ' ', h('button.link', { type: 'button', onclick: abrirAoVivo }, 'Atualizar com o meu jogo')), h('p.visitas', null, quantasVisitas())),
     tres.length ? h('div.podio', null, tres.map(posto)) : null));
 }
 function ranking() {
@@ -254,8 +254,10 @@ async function visitas() {
   const real = location.hostname.endsWith('github.io'); const [pessoas, vezes] = await Promise.all([contar('pessoas', real && !visto(localStorage, 'mrdeck-pessoa')), contar('visitas', real && !visto(sessionStorage, 'mrdeck-visita'))]);
   if (pessoas !== null) CONTA = [pessoas, Math.max(vezes ?? 0, pessoas)]; rodape();
 }
-const rodape = () => $('#pe').replaceChildren(h('div', null, CONTA ? h('p.contador', null, h('b', null, I(CONTA[0])), h('span', null, `${CONTA[0] === 1 ? 'jogador já passou' : 'jogadores já passaram'} por aqui, em ${plural(CONTA[1], 'visita', 'visitas')}`)) : null, h('p', null, 'Feito por ', h('b', null, 'Mreis21'), ', jogador de PokeIdle. ', h('a', { href: BAIXAR, rel: 'noopener' }, 'Baixe o MRdeck para Windows'), ', de graça.')),
-  h('p.fraco', null, 'Projeto de fã, sem ligação com o pokeidle.io, a Nintendo ou a The Pokémon Company. As imagens dos Pokémons são carregadas do site do jogo. O contador só soma visitas, sem guardar quem você é.'));
+// O número também aparece no topo do ranking; enquanto não chega, o lugar fica guardado
+function quantasVisitas() { return CONTA ? [h('b', null, I(CONTA[1])), ` ${CONTA[1] === 1 ? 'visita' : 'visitas'} de `, h('b', null, I(CONTA[0])), ` ${CONTA[0] === 1 ? 'jogador' : 'jogadores'}`] : '\u00a0'; }
+const rodape = () => { document.querySelector('.fala .visitas')?.replaceChildren(...[quantasVisitas()].flat()); $('#pe').replaceChildren(h('div', null, CONTA ? h('p.contador', null, h('b', null, I(CONTA[0])), h('span', null, `${CONTA[0] === 1 ? 'jogador já passou' : 'jogadores já passaram'} por aqui, em ${plural(CONTA[1], 'visita', 'visitas')}`)) : null, h('p', null, 'Feito por ', h('b', null, 'Mreis21'), ', jogador de PokeIdle. ', h('a', { href: BAIXAR, rel: 'noopener' }, 'Baixe o MRdeck para Windows'), ', de graça.')),
+  h('p.fraco', null, 'Projeto de fã, sem ligação com o pokeidle.io, a Nintendo ou a The Pokémon Company. As imagens dos Pokémons são carregadas do site do jogo. O contador só soma visitas, sem guardar quem você é.')); };
 
 // ---- O resto ----
 function avisar(t) { const a = $('#aviso'); a.textContent = t; a.classList.add('on'); clearTimeout(avisar.t); avisar.t = setTimeout(() => a.classList.remove('on'), 4000); }
