@@ -206,6 +206,8 @@ async function vezDoSite() {
     if (!await ranking.lerTudo({ tipos: TIPOS_JOGO, soRmt: !tudo, cheia: tudo ? null : false })) return; precos.mudou(); cfg.mudar((x) => { x.siteRmt = Date.now(); if (tudo) x.siteEm = x.siteGeral = Date.now(); });
     if (!tudo && !window.__rapido && Date.now() - (c.siteGeral ?? 0) > 3 * 3600e3) { await ranking.lerAte(ranking.limpo({}), 0, 100, () => consultas.folga(30)); cfg.mudar((x) => { x.siteGeral = Date.now(); }); }
     await enviarSite(); // primeiro vai o que é novo; a volta cheia demora mais e vai depois
+    // depois os anúncios de cada faixa de preço, para quem procura pelo quanto pode gastar; e por fim todos os shiny e P5 à venda
+    if (ranking.faltaPrecos()) { if (!await ranking.lerTudo({ tipos: TIPOS_JOGO, soRmt: true, cheia: 'precos' })) return; precos.mudou(); await enviarSite(); }
     if (ranking.faltaCheia()) { if (!await ranking.lerTudo({ tipos: TIPOS_JOGO, soRmt: true, cheia: true })) return; precos.mudou(); await enviarSite(); }
     // o que sobra da meia hora vai para ler todos os Shiny e P5 do servidor, algumas páginas por vez
     if (!ranking.descansa()) await ranking.varrer(PAGINAS_POR_VEZ, () => !!ranking.leitura?.parar);

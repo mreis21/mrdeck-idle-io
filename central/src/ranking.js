@@ -21,6 +21,9 @@ const VALE_LISTA = 7 * 24 * 3600e3; // Shiny e P5 ficam na lista do jogo para se
 const MAX_PAGINAS = 12;
 // 24 por página. O primeiro grupo de cada volta é o que mais importa
 const RMT_CHEIA = [{ nome: 'shiny', soShiny: true, por: 'nivel', paginas: 90 }, { nome: 'p5', soP5: true, por: 'nivel', paginas: 60 }, { nome: 'total', por: 'nivel', paginas: 40 }, { nome: 'total', por: 'nota', paginas: 12 }];
+// Por preço, para quem procura no site quanto pode gastar: em cada faixa, os de nível mais alto e os que nasceram melhores. As pontas são as mesmas dos atalhos do site.
+const FAIXAS_RMT = [['orb', 1, 100], ['orb', 101, 500], ['orb', 501, 2e3], ['orb', 2001, 1e4], ['gold', 1, 1e7], ['gold', 1e7 + 1, 5e7], ['gold', 5e7 + 1, 2e8], ['gold', 2e8 + 1, 1e9], ['gold', 1e9 + 1, 0]];
+const RMT_FAIXAS = FAIXAS_RMT.flatMap(([moeda, precoMin, precoMax]) => [{ nome: null, moeda, precoMin, precoMax, por: 'nivel', paginas: 4 }, { nome: null, moeda, precoMin, precoMax, por: 'nota', paginas: 2 }]);
 const RMT_LEVE = [{ nome: 'shiny', soShiny: true, paginas: 10 }, { nome: 'p5', soP5: true, paginas: 8 }, { nome: 'total', paginas: 5 }];
 const CAMPOS = ['id', 'speciesId', 'level', 'quality', 'potencia', 'shiny', 'nota', 'poder', 'ivs', 'refino', 'refinoTotal', 'tmElemental', 'tmFisico', 'tmAoe', 'zmoveInicial', 'desmoralizado'];
 const tres = (v) => { const k = 10 ** Math.max(0, Math.floor(Math.log10(Math.max(1, v))) - 2); return Math.round(v / k) * k; }; // três algarismos bastam para um valor estimado
@@ -239,29 +242,30 @@ class Ranking {
   top5De(e) { const l = this.ordenados().l.filter((x) => x.e === e); const c = this.certo({ especie: e }); return { total: l.length, certos: l.filter((x) => x.geral > c).length }; }
   // ---- O RMT que interessa. São mais de 17 mil anúncios, 24 por página: ler tudo pesaria no servidor e no computador.
   // A volta cheia lê todos os shiny, todos os P5 e os comuns de nível e nota mais altos; quem não aparece mais nesses grupos saiu da venda.
+  // Junto com ela vai a volta por preço, dos baratos aos caros, em gemas e em coins.
   // Entre uma e outra, a volta leve lê só os anúncios novos, até chegar nos que já conhecia. Quem é vendido sai pela Tabela de preços. ----
   async lerRmt(parar = () => false, { cheia = null } = {}) {
     if (this.lendoRmt) return null; this.lendoRmt = true;
     try {
-      const em = Date.now(); const toda = cheia ?? this.faltaCheia(); const antes = this.guarda.get().rmt ?? {}; const info = { ...antes, em, toda, vistos: 0 }; let esperado = 0; let completo = true;
-      for (const g of toda ? RMT_CHEIA : RMT_LEVE) {
-        let fim = false; let ultimo = null; let total = 0; const serve = (f) => (!g.soShiny || !!f.shiny) && (!g.soP5 || Number(f.potencia) >= 5);
+      const em = Date.now(); const porPreco = cheia === 'precos'; const toda = porPreco || (cheia ?? this.faltaCheia()); const antes = this.guarda.get().rmt ?? {}; const info = { ...antes, em, toda: porPreco ? antes.toda : toda, vistos: 0 }; let esperado = 0; let completo = true;
+      for (const g of porPreco ? RMT_FAIXAS : toda ? RMT_CHEIA : RMT_LEVE) {
+        let fim = false; let ultimo = null; let total = 0; const serve = (f, a) => (!g.soShiny || !!f.shiny) && (!g.soP5 || Number(f.potencia) >= 5) && (!g.moeda || (a?.moeda === g.moeda && a.preco >= g.precoMin && (!g.precoMax || a.preco <= g.precoMax)));
         for (let pag = 0; pag < g.paginas && !fim; pag++) {
           await this.consultas.folga?.(30, parar); if (parar()) return null;
-          const r = await this.consultas.lista({ lista: 'rmt', busca: '', tipos: [], soAVenda: false, ordem: 'recentes', criterios: g.por ? [g.por] : [], ...(g.soShiny ? { soShiny: true } : {}), ...(g.soP5 ? { soP5: true } : {}), pagina: pag }, true);
+          const r = await this.consultas.lista({ lista: 'rmt', busca: '', tipos: [], soAVenda: false, ordem: 'recentes', criterios: g.por ? [g.por] : [], ...(g.soShiny ? { soShiny: true } : {}), ...(g.soP5 ? { soP5: true } : {}), ...(g.moeda ? { moeda: g.moeda, precoMin: g.precoMin, precoMax: g.precoMax } : {}), pagina: pag }, true);
           const v = r.linhas.filter((y) => y.anuncio); const novos = v.filter((y) => { const x = this.guarda.get().p[chaveDe(y, y.dono)]; return !x?.a || x.a.id !== y.anuncio.id || x.a.preco !== y.anuncio.preco; }).length;
           for (const y of r.linhas) this.ver(y, y.dono, { anuncio: y.anuncio, lista: 'rmt' }); if (v.length) this.aoVender(v);
-          total = r.total || total; if (!pag) { esperado += Math.min(total, g.paginas * 24); info[g.nome] = total; }
+          total = r.total || total; if (!pag) { esperado += Math.min(total, g.paginas * 24); if (g.nome) info[g.nome] = total; }
           info.vistos += r.linhas.length; fim = !r.linhas.length || r.linhas.length < r.porPagina || (pag + 1) * r.porPagina >= r.total; if (g.por === 'nivel' && r.linhas.length) ultimo = Math.min(...r.linhas.map((y) => Number(y.level) || 0));
           if (this.leitura) this.leitura.rmt = [info.vistos, Math.max(esperado, info.vistos)]; if (pag % 5 === 4 || !pag) this.mudou();
           if (!toda && !novos) break;
         }
         if (!toda || g.por !== 'nivel') continue;
-        if (!g.soShiny && !g.soP5) this.leu('rmt||', fim ? 0 : ultimo ?? Infinity, em); else if (!fim) completo = false;
-        for (const x of Object.values(this.guarda.get().p)) if (x.a && x.em < em && serve(x.f) && (fim || x.f.level > ultimo)) this.saiu(x);
+        if (!g.moeda && !g.soShiny && !g.soP5) this.leu('rmt||', fim ? 0 : ultimo ?? Infinity, em); else if (!g.moeda && !fim) completo = false;
+        for (const x of Object.values(this.guarda.get().p)) if (x.a && x.em < em && serve(x.f, x.a) && (fim || x.f.level > ultimo)) this.saiu(x);
       }
       const d = this.guarda.get().p; for (const k of Object.keys(d)) if (d[k].saiu) delete d[k]; // só era conhecido pelo anúncio
-      this.guarda.get().rmt = { ...info, ...(toda ? { cheia: em, inteiro: completo } : {}) }; this.enxugar(); this.gravar(); this.mudou();
+      this.guarda.get().rmt = { ...info, ...(porPreco ? { precos: em } : toda ? { cheia: em, inteiro: completo } : {}) }; this.enxugar(); this.gravar(); this.mudou();
       return this.guarda.get().rmt;
     } finally { this.lendoRmt = false; }
   }
@@ -299,6 +303,7 @@ class Ranking {
   }
   descansa() { const f = this.guarda.get().varredura?.feitas ?? {}; return Math.min(f.shiny ?? 0, f.p5 ?? 0) > Date.now() - VOLTA_VALE; }
   faltaCheia() { return !(Date.now() - (this.guarda.get().rmt?.cheia ?? 0) < CHEIA_VALE); }
+  faltaPrecos() { return !(Date.now() - (this.guarda.get().rmt?.precos ?? 0) < CHEIA_VALE); }
   saiu(x) { delete x.a; if (x.l?.every((q) => q === 'rmt')) x.saiu = true; }
   // Vendas novas da Tabela de preços: quem foi vendido depois de visto não está mais no RMT
   vendidos(linhas) {
