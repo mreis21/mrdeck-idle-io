@@ -9,7 +9,7 @@ function h(tag, attrs, ...filhos) {
 }
 const TIPOS = { FIRE: ['Fogo', '#e8662a'], WATER: ['Água', '#4a86e8'], GRASS: ['Planta', '#4f9e3a'], ELECTRIC: ['Elétrico', '#c99508'], NORMAL: ['Normal', '#8d8d70'], ICE: ['Gelo', '#3fa3b0'], FIGHTING: ['Lutador', '#b8392f'], POISON: ['Veneno', '#94409a'], GROUND: ['Terra', '#a97a30'], FLYING: ['Voador', '#7f78d8'], PSYCHIC: ['Psíquico', '#d8407a'], BUG: ['Inseto', '#7d8c17'], ROCK: ['Pedra', '#8a7834'], GHOST: ['Fantasma', '#64509a'], DRAGON: ['Dragão', '#5a3ae0'], DARK: ['Sombrio', '#6b5546'], STEEL: ['Aço', '#7c7ca6'], FAIRY: ['Fada', '#c9609a'] };
 const IVS = [['HP', 'HP'], ['ATQ', 'Ataque'], ['DEF', 'Defesa'], ['ATE', 'Ataque Especial'], ['DFE', 'Defesa Especial'], ['VEL', 'Velocidade']];
-let LIMITE = { g: 300, t: 100, e: 30 }; // até onde o que já chegou leva cada ranking inteiro; com todos na tela, não há limite
+
 const PIX = 'mreis2122@gmail.com';
 const SITE = 'https://mreis21.github.io/mrdeck-idle-io/';
 const BAIXAR = 'https://github.com/mreis21/mrdeck-idle-io#readme';
@@ -34,20 +34,41 @@ const lerGuardado = (s, k) => { try { return s.getItem(k); } catch { return null
 // ---- A conta do jogo: força de nascimento, poder e a nota geral ----
 const EXPO = [0.95, 0.8, 0.8, 0.8, 0.8, 0.95]; const POT = [1, 1.05, 1.1, 1.25, 2]; const LN = Math.log(8556.6 / 408);
 const somaDe = (b, i, q) => i.reduce((s, v, j) => s + (b[j] + 2 * v) * q ** EXPO[j], 0);
-const geral = (w) => (w > 0 ? Math.min(110, Math.max(1, Math.round(100 + 18 * Math.log(w / (D.ref ?? 96900))))) : 1);
+// A nota geral soma o que faz um Pokémon ser especial, e não tem teto. Os pesos ficam no meio do caminho entre quanto cada coisa muda a força
+// na conta do jogo e quanto os jogadores pagam por ela: testados em 24 mil vendas, põem os Pokémons numa ordem bem mais perto do que o mercado paga.
+const PONTOS = { nivel: 12, pot: [0, 2, 4, 8, 24], shiny: 30, juntos: 8, qualidade: 15, ivs: 15, especie: 10 };
+const daEspecie = new Map();
+function doBicho(e) { // a força da espécie nascendo mediana (IVs 16, qualidade 1,3), que dá os pontos dela
+  let y = daEspecie.get(e); if (y) return y; const [, , , , pesos, , b, l] = D.nomes[e]; const soma = somaDe(b, [16, 16, 16, 16, 16, 16], 1.3) * l; const forca = Math.max(0, Math.log(soma / 408) / LN);
+  y = { pesos: pesos ?? [1, 1, 1, 1, 1, 1], soma, pontos: Math.max(0, PONTOS.especie + (PONTOS.nivel / Math.LN2) * Math.log((forca + 0.36) / 0.69)) }; daEspecie.set(e, y); return y;
+}
+const noLugar = (x) => { const { pesos } = doBicho(x.e); return pesos.reduce((t, p, i) => t + p * x.i[i], 0) / pesos.reduce((t, p) => t + p, 0); }; // de 1 a 32: a média dos IVs, contando mais os que ele usa
+function partes(x) {
+  const y = doBicho(x.e); const l = { nivel: PONTOS.nivel * Math.log2(1 + x.n / 1000), especie: y.pontos };
+  if (!x.i || !x.q) return { ...l, nascimento: Math.max(0, 15 + 30 * Math.log((408 * Math.exp((LN * x.w) / (10 * x.n))) / y.soma)) }; // o jogo não mostra os IVs: a força dele diz quanto nasceu bem
+  const p = x.p || 1; return { ...l, potencia: PONTOS.pot[p - 1], shiny: x.s ? PONTOS.shiny : 0, juntos: x.s && p >= 5 ? PONTOS.juntos : 0, qualidade: PONTOS.qualidade * Math.min(1, Math.max(0, x.q - 0.8)), ivs: (PONTOS.ivs * (noLugar(x) - 1)) / 31 };
+}
+const somar = (o) => Object.values(o).reduce((t, v) => t + v, 0);
+const titulo = (g) => (g >= 110 ? 'Mítico' : g > 100 ? 'Lenda' : 'Geral'); const classe = (g) => (g >= 110 ? 'lenda mito' : g > 100 ? 'lenda' : '');
 const poderDe = (x) => { const [, , , , , , b, l] = D.nomes[x.e]; return x.i && x.q && x.p ? Math.round((x.n * 10 * Math.log((somaDe(b, x.i, x.q) * POT[x.p - 1] * (x.s ? 3 : 1) * l) / 408)) / LN) : null; };
 
 // ---- Os dados, com as posições de cada um ----
 let D = null; let L = []; let porTipo; let porEspecie; let porDono; let PLACAR = null;
 function preparar(d) {
-  D = d; PLACAR = null; porTipo = new Map(); porEspecie = new Map(); porDono = new Map(); const junta = (m, k, x) => { const l = m.get(k); if (l) l.push(x); else m.set(k, [x]); };
-  L = [...d.linhas].sort((a, b) => b.w - a.w).map((x, i) => { const [nome, tipos, evo, fam, pesos, esp] = d.nomes[x.e]; const y = { ...x, k: i, nome, tipos, evo, fam, pesos, esp, g: geral(x.w) }; for (const t of tipos) junta(porTipo, t, y); junta(porEspecie, x.e, y); if (x.d) junta(porDono, limpa(x.d), y); return y; });
-  const marca = (l, qual, limite, certo) => l.forEach((x, i) => { (x.lug ??= []).push({ ...qual, pos: i < limite ? i + 1 : null, limite, certa: i < certo }); });
-  marca(L, { onde: 'Geral', curto: 'geral', f: {} }, LIMITE.g, d.certo.g);
-  for (const [t, l] of porTipo) marca(l, { onde: TIPOS[t][0], curto: `de ${TIPOS[t][0]}`, tipo: t, f: { tipo: t } }, LIMITE.t, d.certo.t[t] ?? 0);
-  for (const [e, l] of porEspecie) marca(l, { onde: l[0].nome, curto: `${l[0].nome}`, especie: e, f: { poke: l[0].nome } }, LIMITE.e, d.certo.e[e] ?? 0);
+  D = d; PLACAR = null; daEspecie.clear(); porTipo = new Map(); porEspecie = new Map(); porDono = new Map(); const junta = (m, k, x) => { const l = m.get(k); if (l) l.push(x); else m.set(k, [x]); };
+  L = d.linhas.map((x) => { const [nome, tipos, evo, fam, pesos, esp] = d.nomes[x.e]; const y = { ...x, nome, tipos, evo, fam, pesos, esp }; y.nota = somar(partes(y)); y.g = Math.max(1, Math.round(y.nota)); return y; }).sort((a, b) => b.nota - a.nota || b.w - a.w);
+  L.forEach((y, i) => { y.k = i; for (const t of y.tipos) junta(porTipo, t, y); junta(porEspecie, y.e, y); if (y.d) junta(porDono, limpa(y.d), y); });
+  const marca = (l, qual) => l.forEach((x, i) => { (x.lug ??= []).push({ ...qual, pos: i + 1 }); });
+  marca(L, { onde: 'Geral', curto: 'geral', f: {} });
+  for (const [t, l] of porTipo) marca(l, { onde: TIPOS[t][0], curto: `de ${TIPOS[t][0]}`, tipo: t, f: { tipo: t } });
+  for (const [e, l] of porEspecie) marca(l, { onde: l[0].nome, curto: `${l[0].nome}`, especie: e, f: { poke: l[0].nome } });
 }
-const tops = (x) => x.lug.filter((l) => l.certa && l.pos <= 5).sort((a, b) => a.pos - b.pos);
+// Enquanto o MRdeck não terminou de ler as listas de Shiny e P5 do jogo, um lugar ainda pode mudar. O site diz isso, em vez de marcar carta por carta.
+function faltaLer() {
+  const t = D.listas; if (t?.feitas?.shiny && t.feitas.p5) return null; const tem = L.filter((x) => x.s || x.p >= 5).length; const total = (t?.shiny ?? 0) + (t?.p5 ?? 0);
+  return total > tem ? `Já foram lidos ${I(tem)} de ${I(total)} Shiny e P5 do servidor. Os lugares podem mudar até o resto entrar.` : 'O MRdeck ainda está lendo os Shiny e P5 mais fracos do servidor. Os lugares podem mudar até eles entrarem.';
+}
+const tops = (x) => x.lug.filter((l) => l.pos <= 5).sort((a, b) => a.pos - b.pos);
 const frase = (l) => (l.especie ? `${l.pos}º de ${l.onde}` : l.tipo ? `${l.pos}º ${l.curto}` : `${l.pos}º no geral`);
 // Anúncio bem abaixo do que costuma valer, na mesma moeda e com vendas suficientes para comparar
 const negocio = (x) => (x.a && x.j && !x.j[1] ? x.a[1] / x.j[0] : null);
@@ -78,26 +99,26 @@ const PESO_IV = ['quase não pesa', 'ajuda', 'importa muito'];
 const ivsDaCarta = (x) => (x.i ? h('span.ivs', null, x.i.map((v, i) => h('span', { class: `w${peso(x, i)} ${nivelIv(v)}`, title: `${IVS[i][1]}: ${v} de 32, ${PESO_IV[peso(x, i)]}` }, h('b', null, String(v)), h('small', null, IVS[i][0])))) : h('span.ivs.sem', null, 'O jogo não mostra os IVs deste'));
 
 // ---- A carta ----
-const notaDe = (x) => h('span.nota', null, h('b', null, String(x.g)), h('small', null, x.g > 100 ? 'Lenda' : 'Geral'));
+const notaDe = (x) => h('span.nota', null, h('b', null, String(x.g)), h('small', null, titulo(x.g)));
 const etiqueta = (x) => {
   if (!x.a) return h('span.preco', null, x.v ? faixa(x.v) : [h('small', null, 'Vale'), h('b', null, 'sem base')]);
   const n = negocio(x); const p = x.v && pontas(x.v); return h('span.preco.venda', null, h('span', null, h('small', null, 'No RMT '), din(x.a[0], x.a[1])), n !== null && n < 0.8 ? h('em', null, `${Math.round((1 - n) * 100)}% abaixo do que vale`) : h('small', null, p ? `vale entre ${p}${x.v[0] === x.a[0] ? '' : x.v[0] ? ' gemas' : ' coins'}` : 'sem base para comparar'));
 };
 function carta(x, pos = null, enfeite = 0) {
   const selo = tops(x)[0];
-  return h('button.carta', { type: 'button', class: `p${x.p ?? 0} ${x.s ? 'shiny' : ''} ${x.g > 100 ? 'lenda' : ''}`, 'aria-label': `${pos ? `${pos}, ` : ''}${x.nome}${x.s ? ' shiny' : ''} de ${x.d ?? 'dono não mostrado'}, nota ${x.g}`, onclick: () => abrir(x) },
+  return h('button.carta', { type: 'button', class: `p${x.p ?? 0} ${x.s ? 'shiny' : ''} ${classe(x.g)}`, 'aria-label': `${pos ? `${pos}, ` : ''}${x.nome}${x.s ? ' shiny' : ''} de ${x.d ?? 'dono não mostrado'}, nota ${x.g}`, onclick: () => abrir(x) },
     h('span.corpo', null, h('span.alto', null, h('span.canto', null, notaDe(x), x.p ? h('span.pot', null, `P${x.p}`) : null, x.s ? h('span.brilho', { title: 'Shiny' }) : null), h('span.palco', null, boneco(x, 104, enfeite)), pos ? h('span.rank', null, pos) : null),
       h('span.nome', null, x.nome), h('span.tipos', null, x.tipos.map(tipoChip)), ivsDaCarta(x), h('span.pe', null, h('b', null, x.d ?? 'dono não mostrado'), h('span', null, `Nv ${I(x.n)}`))),
     etiqueta(x), selo ? h('span.selo', { class: `t${Math.min(selo.pos, 4)}` }, ico(selo.pos, 17), frase(selo)) : null);
 }
 
 // ---- Filtros, todos na mesma tela ----
-const PADRAO = { poke: '', fam: false, tipo: '', raro: '', evo: '', rmt: '', moeda: '', ate: '', ordem: 'forte' };
+const PADRAO = { poke: '', fam: false, tipo: '', raro: '', evo: '', rmt: '', moeda: '', ate: '', ordem: 'nota' };
 let F = { ...PADRAO }; let mostrar = 36;
 const paraEndereco = (f) => { const p = new URLSearchParams(); for (const [k, v] of Object.entries(f)) if (v && v !== PADRAO[k]) p.set(k, v === true ? '1' : String(v)); const s = p.toString(); return `#ranking${s ? `?${s}` : ''}`; };
 function doEndereco(q) {
   const p = new URLSearchParams(q); const f = { ...PADRAO }; const um = (k, l) => { if (l.includes(p.get(k))) f[k] = p.get(k); };
-  f.poke = (p.get('poke') ?? '').slice(0, 40); f.fam = p.get('fam') === '1'; um('tipo', Object.keys(TIPOS)); um('raro', ['p5', 'shiny', 'p5shiny']); um('evo', ['final', 'evolui', 'mega']); um('rmt', ['sim', 'nao']); um('moeda', ['coins', 'gemas']); um('ordem', ['forte', 'nascenca', 'barato', 'negocio']); if (Number(p.get('ate')) > 0) f.ate = String(Number(p.get('ate')));
+  f.poke = (p.get('poke') ?? '').slice(0, 40); f.fam = p.get('fam') === '1'; um('tipo', Object.keys(TIPOS)); um('raro', ['p5', 'shiny', 'p5shiny']); um('evo', ['final', 'evolui', 'mega']); um('rmt', ['sim', 'nao']); um('moeda', ['coins', 'gemas']); um('ordem', ['nota', 'forte', 'nascenca', 'barato', 'negocio']); if (Number(p.get('ate')) > 0) f.ate = String(Number(p.get('ate')));
   return f;
 }
 const muda = (o) => { mostrar = 36; const alvo = paraEndereco({ ...F, ...o }); if (location.hash === alvo) desenhar(); else { history.replaceState(null, '', alvo); desenhar(); } };
@@ -107,29 +128,28 @@ function filtrar() {
   let l = L.filter((x) => (!q || (esp ? (F.fam ? x.fam === esp.fam : x.e === esp.e) : limpa(x.nome).includes(q))) && (!F.tipo || x.tipos.includes(F.tipo)) && (!F.raro || ((F.raro === 'shiny' || x.p >= 5) && (F.raro === 'p5' || x.s))) && (!F.evo || (F.evo === 'mega' ? x.evo === 2 : F.evo === 'evolui' ? x.evo === 1 : x.evo !== 1))
     && (!F.rmt || (F.rmt === 'sim') === !!x.a) && (!F.moeda || F.rmt !== 'sim' || (x.a[0] ? 'gemas' : 'coins') === F.moeda) && (!F.ate || F.rmt !== 'sim' || !F.moeda || x.a[1] <= Number(F.ate)));
   if (F.ordem === 'nascenca') l = l.filter((x) => x.o).sort((a, b) => b.o - a.o); else if (F.ordem === 'barato') l = l.filter((x) => x.a).sort((a, b) => valorComum(a) - valorComum(b)); else if (F.ordem === 'negocio') l = l.filter((x) => negocio(x) !== null && negocio(x) < 0.95).sort((a, b) => negocio(a) - negocio(b));
-  // lista pura (geral, um tipo ou uma espécie): vale a posição oficial, com o que já foi conferido
-  const puro = F.ordem === 'forte' && !F.raro && !F.evo && !F.rmt && !F.fam; const qual = !puro ? null : q ? (esp && !F.tipo ? { especie: esp.e, certo: D.certo.e[esp.e] ?? 0, limite: LIMITE.e } : null) : F.tipo ? { tipo: F.tipo, certo: D.certo.t[F.tipo] ?? 0, limite: LIMITE.t } : { certo: D.certo.g, limite: LIMITE.g };
-  return { l: qual ? l.slice(0, qual.limite) : l, qual, esp };
+  if (F.ordem === 'forte') l = [...l].sort((a, b) => b.w - a.w);
+  return { l, esp };
 }
 // Coins e gemas na mesma régua, pelo câmbio que as próprias estimativas mostram
 let CAMBIO = 0;
 const valorComum = (x) => { if (!CAMBIO) { const c = L.filter((y) => y.a && y.j && !y.j[1]); const g = c.filter((y) => y.a[0]).map((y) => y.w / y.j[0]).sort((a, b) => a - b); const o = c.filter((y) => !y.a[0]).map((y) => y.w / y.j[0]).sort((a, b) => a - b); CAMBIO = g.length && o.length ? g[g.length >> 1] / o[o.length >> 1] : 1e6; } return x.a[0] ? x.a[1] * CAMBIO : x.a[1]; };
 function tituloDe(esp) {
   const raro = { p5: 'P5', shiny: 'shiny', p5shiny: 'P5 shiny' }[F.raro] ?? ''; const quem = F.poke ? `Quem tem “${F.poke}” no nome` : `${F.evo === 'mega' ? 'As Megas' : 'Os Pokémons'}${raro ? ` ${raro}` : ''}`; const resto = [F.tipo ? `de ${TIPOS[F.tipo][0]}` : '', F.poke ? raro : '', F.evo === 'final' ? 'na forma final' : F.evo === 'evolui' ? 'que ainda evoluem' : '', F.rmt === 'sim' ? 'à venda' : F.rmt === 'nao' ? 'fora do RMT' : ''].filter(Boolean).join(' ');
-  if (esp) return `Ranking de ${esp.nome}${F.fam ? ' e família' : ''}${resto ? `, ${resto}` : ''}${{ negocio: ', abaixo do preço', barato: ', do mais barato', nascenca: ', por nascença' }[F.ordem] ?? ''}`;
+  if (esp) return `Ranking de ${esp.nome}${F.fam ? ' e família' : ''}${resto ? `, ${resto}` : ''}${{ negocio: ', abaixo do preço', barato: ', do mais barato', nascenca: ', por nascença', forte: ', por poder' }[F.ordem] ?? ''}`;
   if (F.poke) return `${quem}${resto ? `, ${resto}` : ''}`;
-  return F.ordem === 'negocio' ? `${quem} ${resto || 'à venda'} abaixo do preço` : F.ordem === 'barato' ? `${quem} mais baratos ${resto || 'à venda'}` : F.ordem === 'nascenca' ? `${quem} ${resto} que nasceram melhores`.replace(/ {2,}/g, ' ') : F.evo === 'mega' ? `${quem} mais fortes ${resto}`.trim() : `${quem} mais fortes ${resto || (F.poke ? '' : 'do PokeIdle')}`.trim();
+  return F.ordem === 'negocio' ? `${quem} ${resto || 'à venda'} abaixo do preço` : F.ordem === 'barato' ? `${quem} mais baratos ${resto || 'à venda'}` : F.ordem === 'nascenca' ? `${quem} ${resto} que nasceram melhores`.replace(/ {2,}/g, ' ') : F.ordem === 'forte' ? `${quem} mais fortes ${resto}`.trim() : `${F.evo === 'mega' ? 'As melhores Megas' : 'Os melhores Pokémons'}${raro ? ` ${raro}` : ''} ${resto || (F.evo ? '' : 'do PokeIdle')}`.trim();
 }
-const grupo = (rotulo, k, opcoes) => h('fieldset.grupo', null, h('legend', null, rotulo), opcoes.map(([v, t]) => h('button', { type: 'button', 'aria-pressed': String(F[k] === v), onclick: () => muda({ [k]: v, ...(k === 'rmt' && v !== 'sim' ? { moeda: '', ate: '', ...(['barato', 'negocio'].includes(F.ordem) ? { ordem: 'forte' } : {}) } : {}) }) }, t)));
+const grupo = (rotulo, k, opcoes) => h('fieldset.grupo', null, h('legend', null, rotulo), opcoes.map(([v, t]) => h('button', { type: 'button', 'aria-pressed': String(F[k] === v), onclick: () => muda({ [k]: v, ...(k === 'rmt' && v !== 'sim' ? { moeda: '', ate: '', ...(['barato', 'negocio'].includes(F.ordem) ? { ordem: 'nota' } : {}) } : {}) }) }, t)));
 let maisAberto = null;
 function filtros(esp) {
-  const nomes = [...porEspecie.values()].map((l) => l[0].nome).sort((a, b) => a.localeCompare(b)); const ativos = ['raro', 'evo', 'rmt'].filter((k) => F[k]).length + (F.ordem !== 'forte' ? 1 : 0); maisAberto ??= matchMedia('(min-width: 800px)').matches;
+  const nomes = [...porEspecie.values()].map((l) => l[0].nome).sort((a, b) => a.localeCompare(b)); const ativos = ['raro', 'evo', 'rmt'].filter((k) => F[k]).length + (F.ordem !== PADRAO.ordem ? 1 : 0); maisAberto ??= matchMedia('(min-width: 800px)').matches;
   const campo = h('input', { type: 'search', id: 'busca', list: 'nomes', placeholder: 'Pokémon ou treinador', 'aria-label': 'Procurar um Pokémon ou um treinador', autocomplete: 'off', value: F.poke, oninput: (e) => { if (especieDe(e.target.value) || !e.target.value) muda({ poke: e.target.value, ...(e.target.value ? {} : { fam: false }) }); } });
   const procurar = (e) => { e.preventDefault(); const q = campo.value.trim(); if (q && !especieDe(q) && ![...porEspecie.values()].some((l) => limpa(l[0].nome).includes(limpa(q)))) { const t = acharTreinador(q); if (t) { location.hash = `treinador/${encodeURIComponent(t)}`; return; } avisar(`Não achei ${q} no ranking.`); return; } muda({ poke: q, ...(q ? {} : { fam: false }) }); };
   return h('section.filtros', { 'aria-label': 'Filtros' },
     h('div.f1', null, h('form.busca', { onsubmit: procurar }, campo, h('datalist', { id: 'nomes' }, nomes.map((n) => h('option', { value: n }))), h('button.cheio', null, 'Procurar')),
       esp ? h('label.marca1', null, h('input', { type: 'checkbox', ...(F.fam ? { checked: true } : {}), onchange: (e) => muda({ fam: e.target.checked }) }), 'Com as evoluções') : null,
-      h('label.ordem', null, 'Ordenar por ', h('select', { onchange: (e) => muda({ ordem: e.target.value, ...(['barato', 'negocio'].includes(e.target.value) ? { rmt: 'sim' } : {}) }) }, [['forte', 'mais forte hoje'], ['nascenca', 'melhor nascimento'], ['negocio', 'mais abaixo do preço'], ['barato', 'menor preço no RMT']].map(([v, t]) => h('option', { value: v, ...(F.ordem === v ? { selected: true } : {}) }, t))))),
+      h('label.ordem', null, 'Ordenar por ', h('select', { onchange: (e) => muda({ ordem: e.target.value, ...(['barato', 'negocio'].includes(e.target.value) ? { rmt: 'sim' } : {}) }) }, [['nota', 'melhor nota'], ['forte', 'mais poder no jogo'], ['nascenca', 'melhor nascimento'], ['negocio', 'mais abaixo do preço'], ['barato', 'menor preço no RMT']].map(([v, t]) => h('option', { value: v, ...(F.ordem === v ? { selected: true } : {}) }, t))))),
     h('div.tiposf', { role: 'group', 'aria-label': 'Tipo' }, h('button', { type: 'button', 'aria-pressed': String(!F.tipo), onclick: () => muda({ tipo: '' }) }, 'Todos'), Object.entries(TIPOS).map(([t, [n, c]]) => h('button', { type: 'button', style: `--cor:${c}`, 'aria-pressed': String(F.tipo === t), onclick: () => muda({ tipo: F.tipo === t ? '' : t }) }, n))),
     h('details.mais', { ...(maisAberto ? { open: true } : {}), ontoggle: (e) => { maisAberto = e.target.open; } }, h('summary', null, `Mais filtros${ativos ? ` (${ativos} em uso)` : ''}`),
       h('div.f3', null, grupo('No RMT', 'rmt', [['', 'Todos'], ['sim', 'À venda'], ['nao', 'Fora do RMT']]), grupo('Evolução', 'evo', [['', 'Todas'], ['final', 'Forma final'], ['evolui', 'Ainda evolui'], ['mega', 'Mega']]), grupo('Raridade', 'raro', [['', 'Todas'], ['p5', 'P5'], ['shiny', 'Shiny'], ['p5shiny', 'P5 shiny']]),
@@ -138,35 +158,37 @@ function filtros(esp) {
 const lerNumero = (t) => { const m = /^\s*([\d.,]+)\s*(bi|mi|mil|m|k|b)?/i.exec(t ?? ''); if (!m) return 0; const u = { bi: 1e9, b: 1e9, mi: 1e6, m: 1e6, mil: 1e3, k: 1e3 }[(m[2] ?? '').toLowerCase()] ?? 1; const n = u > 1 ? Number(m[1].replace(/\./g, '').replace(',', '.')) : Number(m[1].replace(/[.,]/g, '')); return Number.isFinite(n) ? Math.round(n * u) : 0; };
 
 // ---- A arena: os três primeiros do que você está vendo ----
-function arena(l, esp, premia, total) {
+function arena(l, esp, premia) {
   const cor = TIPOS[F.tipo || (esp ? esp.tipos[0] : '')]?.[1] ?? '#7a4098'; const tres = l.slice(0, 3); const alvo = matchMedia('(max-width: 560px)').matches ? 92 : 150;
   const posto = (x, i) => h('button.posto', { type: 'button', class: `d${i + 1}`, onclick: () => abrir(x), 'aria-label': `${i + 1}º, ${x.nome} de ${x.d ?? 'dono não mostrado'}, nota ${x.g}` }, h('span.sobre', null, boneco(x, alvo * (i ? 0.88 : 1), i < premia ? i + 1 : 0)), h('span.bloco', null, h('b.gp', { class: x.g > 100 ? 'lendat' : '' }, String(x.g)), h('span.np', null, x.nome), h('span.dp', null, x.d ?? 'dono não mostrado'), x.a ? din(x.a[0], x.a[1], 'span') : null));
   const rmt = D.vivo ?? D.rmt?.em ?? L.reduce((m, x) => (x.a ? Math.max(m, x.a[2]) : m), 0);
   return h('section.arena', { style: `--cor:${cor}`, class: tres.length < 3 ? 'poucos' : '' }, h('div.piso', { 'aria-hidden': 'true' }), h('div.dentro', null,
-    h('div.fala', null, h('h1', null, tituloDe(esp)), h('p', null, F.poke || F.tipo || F.raro || F.evo || F.rmt || F.ordem !== 'forte' ? `${total && l.length >= total ? `Os ${I(l.length)} primeiros` : plural(l.length, 'Pokémon', 'Pokémons')}.` : `${I(L.length)} Pokémons de ${I(porDono.size)} treinadores, com o dono, a nota e o preço.`),
+    h('div.fala', null, h('h1', null, tituloDe(esp)), h('p', null, F.poke || F.tipo || F.raro || F.evo || F.rmt || F.ordem !== 'nota' ? `${plural(l.length, 'Pokémon', 'Pokémons')}.` : `${I(L.length)} Pokémons de ${I(porDono.size)} treinadores, com o dono, a nota e o preço.`),
       h('p.lido', null, D.vivo ? `Preços lidos do seu jogo ${quando(D.vivo)}.` : `RMT lido ${quando(rmt)}.`, ' ', h('button.link', { type: 'button', onclick: abrirAoVivo }, 'Atualizar com o meu jogo')), h('p.visitas', null, quantasVisitas())),
     tres.length ? h('div.podio', null, tres.map(posto)) : null));
 }
 function ranking() {
-  const { l, qual, esp } = filtrar(); const premia = F.ordem !== 'forte' ? 0 : qual ? Math.min(3, qual.certo) : 3; const incertas = qual && qual.certo < Math.min(l.length, 5);
+  const { l, esp } = filtrar(); const premia = ['nota', 'forte'].includes(F.ordem) ? 3 : 0; const falta = premia ? faltaLer() : null;
   const lista = h('div.grade'); const mais = h('div.centro');
-  const pintar = () => { lista.replaceChildren(...l.slice(0, mostrar).map((x, i) => carta(x, `${i + 1}º${qual && i >= qual.certo ? '?' : ''}`, i < premia ? i + 1 : 0))); mais.replaceChildren(...(l.length > mostrar ? [h('button', { type: 'button', onclick: () => { mostrar += 36; pintar(); } }, `Ver mais ${Math.min(36, l.length - mostrar)}`)] : [])); };
+  const pintar = () => { lista.replaceChildren(...l.slice(0, mostrar).map((x, i) => carta(x, `${I(i + 1)}º`, i < premia ? i + 1 : 0))); mais.replaceChildren(...(l.length > mostrar ? [h('button', { type: 'button', onclick: () => { mostrar += 36; pintar(); } }, `Ver mais ${Math.min(36, l.length - mostrar)}`)] : [])); };
   pintar(); const mexeu = Object.keys(PADRAO).some((k) => F[k] !== PADRAO[k]);
-  return [arena(l, esp, premia, qual?.limite), filtros(esp), h('div.legenda', null, h('p', null, 'IV aceso é o que importa para aquele Pokémon: ', h('b.otimo', null, 'verde'), ' está alto, ', h('b.baixo', null, 'vermelho'), ' está baixo. ', h('a', { href: '#ajuda' }, 'Como ler a carta')), mexeu ? h('button.link', { type: 'button', onclick: () => muda({ ...PADRAO }) }, 'Limpar filtros') : null),
-    incertas ? h('p.nota1', null, qual.certo ? `Posição com ? ainda pode mudar: falta conferir parte desta lista. ${qual.certo === 1 ? 'A 1ª já é certa.' : `As ${qual.certo} primeiras já são certas.`}` : 'Posição com ? ainda pode mudar: falta conferir parte desta lista.') : null,
+  return [arena(l, esp, premia), filtros(esp), h('div.legenda', null, h('p', null, 'IV aceso é o que importa para aquele Pokémon: ', h('b.otimo', null, 'verde'), ' está alto, ', h('b.baixo', null, 'vermelho'), ' está baixo. ', h('a', { href: '#ajuda' }, 'Como ler a carta')), mexeu ? h('button.link', { type: 'button', onclick: () => muda({ ...PADRAO }) }, 'Limpar filtros') : null),
+    falta ? h('p.nota1', null, falta) : null,
     l.length ? [lista, mais] : h('div.vazio', null, h('p', null, 'Nenhum Pokémon com esses filtros.'), h('button', { type: 'button', onclick: () => muda({ ...PADRAO }) }, 'Limpar filtros'))];
 }
 
 // ---- A ficha aberta ----
 let deOnde = null;
 const barra = (v, max, cls = '') => { const i = h('i', { class: cls }); i.style.width = `${Math.max(2, Math.min(100, (100 * v) / max))}%`; return h('span.barra', null, i); };
+// Os pontos inteiros de cada parte, arredondados de um jeito que a soma dê a nota mostrada
+function inteiros(o, total) { const l = Object.entries(o).map(([k, v]) => [k, Math.floor(v), v - Math.floor(v)]); let falta = total - l.reduce((t, x) => t + x[1], 0); for (const x of [...l].sort((a, b) => b[2] - a[2])) if (falta > 0) { x[1]++; falta--; } return Object.fromEntries(l.map((x) => [x[0], x[1]])); }
 function porque(x) {
-  const b = D.nomes[x.e][6]; const S = 408 * Math.exp((LN * x.w) / (10 * x.n)); const seFosse = (vezes) => geral((x.n * 10 * Math.log((S * vezes) / 408)) / LN) - x.g; const linhas = [];
-  const linha = (nome, v, max, texto, ganho) => linhas.push(h('tr', null, h('th', { scope: 'row' }, nome), h('td', null, barra(v, max)), h('td', null, texto), h('td.n', null, ganho > 0 ? `faltam ${ganho}` : h('span.otimo', null, 'no máximo'))));
-  if (x.i && x.q) { const s = x.i.reduce((t, v) => t + v, 0); linha('IVs', s, 192, `somam ${s} de 192`, seFosse(somaDe(b, [32, 32, 32, 32, 32, 32], x.q) / somaDe(b, x.i, x.q))); linha('Qualidade', x.q - 0.8, 1, `${dec(x.q)} de 1,80`, seFosse(somaDe(b, x.i, 1.8) / somaDe(b, x.i, x.q))); }
-  if (x.p) linha('Potência', x.p, 5, `P${x.p} de P5`, seFosse(POT[4] / POT[x.p - 1])); if (x.p) linha('Shiny', x.s ? 1 : 0, 1, x.s ? 'sim, triplica a força' : 'não é shiny', x.s ? 0 : seFosse(3));
-  return h('section', null, h('h2', null, `Por que a nota é ${x.g}`), h('p', null, `O jogo multiplica o nível pela força de nascimento: ${I(x.n)} × ${dec(x.w / x.n, 2)} dá ${I(x.w)} de poder. O 10º mais forte do servidor tem ${I(D.ref)} e vale 100.`, x.g > 100 ? ' Ele passou disso, por isso é carta de lenda.' : ''),
-    linhas.length ? [h('table.contas', null, h('tbody', null, linhas)), h('p.fraco', null, `“Faltam” são os pontos que a nota ganharia se aquela parte fosse perfeita, no nível de hoje.${x.r ? ` Ele tem refino +${x.r}, que já está na conta.` : ''}`)] : null);
+  const o = partes(x); const p = inteiros(o, x.g); const linhas = []; const linha = (k, nome, texto, max) => { if (k in o) linhas.push(h('tr', { class: p[k] ? '' : 'zero' }, h('th', { scope: 'row' }, nome), h('td', null, barra(o[k], max)), h('td', null, texto), h('td.n', null, h('b', null, p[k] ? `+${p[k]}` : '0')))); };
+  linha('nivel', 'Nível', I(x.n), 48); linha('shiny', 'Shiny', x.s ? 'é shiny' : 'não é shiny', PONTOS.shiny); linha('potencia', 'Potência', `P${x.p || 1} de P5`, 24); if (o.juntos) linha('juntos', 'P5 e shiny', 'raríssimo', PONTOS.juntos);
+  if (x.i) { linha('qualidade', 'Qualidade', `${dec(x.q)} de 1,80`, PONTOS.qualidade); linha('ivs', 'IVs no lugar', `${Math.round((100 * (noLugar(x) - 1)) / 31)}% do ideal`, PONTOS.ivs); } linha('nascimento', 'Nascimento', 'pela força dele', 60); linha('especie', 'Espécie', x.evo === 2 ? 'Mega' : x.evo === 1 ? 'ainda evolui' : 'forma final', PONTOS.especie);
+  const poder = L.reduce((t, y) => t + (y.w > x.w), 1);
+  return h('section', null, h('h2', null, `Por que a nota é ${x.g}`), h('p', null, 'É a soma dos pontos de cada parte. ', x.g > 100 ? `Passou de ${x.g >= 110 ? '110, é Mítico' : '100, é Lenda'}. ` : '', 'O nível não tem teto: quanto mais ele sobe, mais a nota cresce.'),
+    h('table.contas.pontos', null, h('tbody', null, linhas), h('tfoot', null, h('tr', null, h('th', { scope: 'row' }, 'Nota'), h('td'), h('td'), h('td.n', null, h('b', null, String(x.g)))))), h('p.fraco', null, `No jogo ele tem ${I(x.w)} de poder${x.r ? `, já com o refino +${x.r}` : ''}, o ${I(poder)}º maior.`));
 }
 function quaisIvs(x) {
   if (!x.i) return null; const o = [0, 1, 2, 3, 4, 5].sort((a, b) => (x.pesos?.[b] ?? 0) - (x.pesos?.[a] ?? 0)); const fortes = o.filter((i) => peso(x, i) === 2); const falhas = fortes.filter((i) => x.i[i] < 19);
@@ -183,10 +205,10 @@ function preco(x) {
 }
 function abrir(x) {
   const d = $('#dlg'); deOnde = document.activeElement; const melhor = tops(x)[0];
-  d.replaceChildren(h('div.ficha', { style: `--cor:${TIPOS[x.tipos[0]][1]}` }, h('div.frente', { class: x.g > 100 ? 'lenda' : '' }, h('div.piso', { 'aria-hidden': 'true' }), notaDe(x), h('div.pose', null, boneco(x, 200, melhor?.pos ?? 0))),
+  d.replaceChildren(h('div.ficha', { style: `--cor:${TIPOS[x.tipos[0]][1]}` }, h('div.frente', { class: classe(x.g) }, h('div.piso', { 'aria-hidden': 'true' }), notaDe(x), h('div.pose', null, boneco(x, 200, melhor?.pos ?? 0))),
     h('button.fechar', { type: 'button', 'aria-label': 'Fechar', onclick: () => d.close() }, '×'), h('div.verso', null, h('h1', { id: 'tit' }, x.nome), h('p.sub', null, x.tipos.map(tipoChip), h('span', null, `${[x.p ? `P${x.p}` : '', x.s ? 'shiny' : '', `nível ${I(x.n)}`, x.o ? `nota do jogo ${dec(x.o)}` : ''].filter(Boolean).join(', ')}`)),
       h('p.dono', null, 'De ', x.d ? h('a', { href: `#treinador/${encodeURIComponent(x.d)}`, onclick: () => d.close() }, x.d) : 'dono não mostrado', x.h >= 24 ? h('small', null, `visto no jogo há ${plural(Math.round(x.h / 24), 'dia', 'dias')}`) : null),
-      h('ul.lugares', null, x.lug.map((l) => h('li', null, h('a', { href: paraEndereco({ ...PADRAO, ...l.f }), class: l.certa && l.pos <= 5 ? `t${Math.min(l.pos, 4)}` : '', onclick: () => d.close() }, l.certa ? ico(l.pos, 26) : null, h('b', null, l.pos === null ? `+${l.limite}º` : `${I(l.pos)}º`), h('span', null, l.onde), l.certa ? null : h('small', null, 'pode mudar'))))),
+      h('ul.lugares', null, x.lug.map((l) => h('li', null, h('a', { href: paraEndereco({ ...PADRAO, ...l.f }), class: l.pos <= 5 ? `t${Math.min(l.pos, 4)}` : '', onclick: () => d.close() }, ico(l.pos, 26), h('b', null, `${I(l.pos)}º`), h('span', null, l.onde))))),
       preco(x), quaisIvs(x), porque(x))));
   d.setAttribute('aria-labelledby', 'tit'); if (!d.open) d.showModal(); d.scrollTop = 0;
 }
@@ -204,18 +226,19 @@ function treinador(nick) {
   if (!l) return h('div.cab', null, volta, h('h1', null, nick || 'Treinador'), h('p', null, 'Ainda não apareceu no ranking. Só entram os Pokémons P5, shiny, à venda ou entre os 50 mais fortes.'));
   const t = l.flatMap((x) => tops(x).map((y) => ({ ...y, x }))).sort((a, b) => a.pos - b.pos); const lug = placar().findIndex((x) => x.nick === l[0].d) + 1; const vende = l.filter((x) => x.a).length;
   return [h('div.cab', null, volta, h('h1', null, l[0].d), h('p', null, `${plural(l.length, 'Pokémon', 'Pokémons')} no ranking${vende ? `, ${vende} à venda` : ''}. ${t.length ? `É o ${lug}º treinador em coroas e top 5.` : 'Ainda sem top 5.'}`), h('button', { type: 'button', onclick: () => copiar(`${SITE}#treinador/${encodeURIComponent(l[0].d)}`, 'Link copiado') }, 'Copiar o link')),
-    h('section.time', { 'aria-label': 'Os mais fortes dele', style: `--cor:${TIPOS[l[0].tipos[0]][1]}` }, h('div.piso', { 'aria-hidden': 'true' }), h('div.fila', null, l.slice(0, 6).map((x) => h('button', { type: 'button', onclick: () => abrir(x), 'aria-label': `${x.nome}, nota ${x.g}` }, boneco(x, 104, tops(x)[0]?.pos ?? 0), h('b', null, String(x.g)))))),
-    t.length ? h('ul.feitos', null, t.slice(0, 30).map((y) => h('li', { class: `t${Math.min(y.pos, 4)}` }, ico(y.pos, 20), h('span', null, y.especie ? `${y.pos}º de ${y.onde}` : `${y.x.nome}, ${frase(y)}`)))) : null, h('div.grade', null, l.map((x) => carta(x, x.lug[0].pos ? `${I(x.lug[0].pos)}º${x.lug[0].certa ? '' : '?'}` : null, 0)))];
+    h('section.time', { 'aria-label': 'Os melhores dele', style: `--cor:${TIPOS[l[0].tipos[0]][1]}` }, h('div.piso', { 'aria-hidden': 'true' }), h('div.fila', null, l.slice(0, 6).map((x) => h('button', { type: 'button', onclick: () => abrir(x), 'aria-label': `${x.nome}, nota ${x.g}` }, boneco(x, 104, tops(x)[0]?.pos ?? 0), h('b', null, String(x.g)))))),
+    t.length ? h('ul.feitos', null, t.slice(0, 30).map((y) => h('li', { class: `t${Math.min(y.pos, 4)}` }, ico(y.pos, 20), h('span', null, y.especie ? `${y.pos}º de ${y.onde}` : `${y.x.nome}, ${frase(y)}`)))) : null, h('div.grade', null, l.map((x) => carta(x, `${I(x.lug[0].pos)}º`, 0)))];
 }
 
 // ---- Como ler, apoio e atualização com o próprio jogo ----
 function ajuda() {
   const x = L[0]; const n = (t, p) => h('div', null, h('dt', null, t), h('dd', null, p));
   return [h('div.cab', null, h('h1', null, 'Como ler a carta'), h('p', null, `Esta é a do 1º do servidor. Toque nela para abrir a ficha inteira.`)),
-    h('div.aula', null, h('dl', null, n('Nota geral', 'O número grande, de 0 a 100. Sai do poder do jogo: nível vezes força de nascimento. O 10º mais forte do servidor vale 100. Quem passa disso vira carta de lenda, com 101, 102 ou 103.'), n('Coroa e medalhas', 'A coroa vai na cabeça do 1º da lista que você está vendo. O 2º e o 3º levam a medalha no pescoço.'), n('IVs acesos', 'São os que importam para aquele Pokémon. Verde está alto e vermelho está baixo. Os apagados quase não mudam a luta dele.')),
+    h('div.aula', null, h('dl', null, n('Nota geral', 'O número grande. Soma os pontos do nível, da potência, de ser shiny, da qualidade, dos IVs no lugar e da espécie. Acima de 100 é Lenda, de 110 em diante é Mítico, e não tem teto.'), n('Coroa e medalhas', 'A coroa vai na cabeça do 1º da lista que você está vendo. O 2º e o 3º levam a medalha no pescoço.'), n('IVs acesos', 'São os que importam para aquele Pokémon. Verde está alto e vermelho está baixo. Os apagados quase não mudam a luta dele.')),
       h('div.meio', null, carta(x, '1º', 1)),
-      h('dl', null, n('P1 a P5', 'A potência, que também dá a cor da carta. A moldura dourada é de shiny.'), n('Preço', '“No RMT” é o que o dono pediu no jogo. “Vale entre” é a faixa em que ele costuma sair, pelas vendas que já aconteceram. Quanto menos vendas parecidas, mais larga a faixa. Quando não há nenhuma igual, ela vem do que o mercado paga por nível, nota, potência e família.'), n('Top 5', 'A faixa embaixo mostra o melhor lugar dele no geral, no tipo ou na espécie. Só aparece depois de conferido.'))),
-    h('div.texto', null, h('h2', null, 'Quem entra no ranking'), h('p', null, 'Os Pokémons que o jogo mostra a todos: os P5, os shiny, os que estão à venda e os 50 da lista Pokémon Forte. Um comum que não está à venda não aparece em lista nenhuma do jogo, então não tem como entrar aqui. As listas são lidas aos poucos, sem pesar no jogo, e um Pokémon novo pode levar algumas horas para aparecer.'),
+      h('dl', null, n('P1 a P5', 'A potência, que também dá a cor da carta. A moldura dourada é de shiny.'), n('Preço', '“No RMT” é o que o dono pediu no jogo. “Vale entre” é a faixa em que ele costuma sair, pelas vendas que já aconteceram. Quanto menos vendas parecidas, mais larga a faixa. Quando não há nenhuma igual, ela vem do que o mercado paga por nível, nota, potência e família.'), n('Top 5', 'A faixa embaixo mostra o melhor lugar dele no geral, no tipo ou na espécie.'))),
+    h('div.texto', null, h('h2', null, 'Quanto vale cada coisa na nota'), h('ul.pesos', null, [['Nível', 'uns 12 pontos no nível 1.000, 31 no 5.000 e 42 no 10.000. Continua subindo.'], ['Shiny', '30 pontos.'], ['Potência', 'P2 vale 2, P3 vale 4, P4 vale 8 e P5 vale 24.'], ['P5 e shiny juntos', 'mais 8, porque quase não existe.'], ['Qualidade', 'até 15 pontos, no 1,80.'], ['IVs no lugar', 'até 15 pontos. Contam mais os que aquele Pokémon usa.'], ['Espécie', 'até 10 pontos, e mais que isso nos lendários.']].map(([a, b]) => h('li', null, h('b', null, `${a}: `), b))), h('p', null, 'Os pesos ficam entre quanto cada coisa muda a força na conta do jogo e quanto os jogadores pagam por ela. Quem quiser só a força de hoje pode ordenar por “mais poder no jogo”.'),
+      h('h2', null, 'Quem entra no ranking'), h('p', null, 'Os Pokémons que o jogo mostra a todos: os P5, os shiny, os que estão à venda e os 50 da lista Pokémon Forte. Um comum que não está à venda não aparece em lista nenhuma do jogo, então não tem como entrar aqui. As listas são lidas aos poucos, sem pesar no jogo, e um Pokémon novo pode levar algumas horas para aparecer.'),
       h('h2', null, 'De onde vêm os preços'), h('p', null, 'Do RMT do jogo, lido pelo MRdeck. A hora da leitura está no topo do ranking. Quem está com o jogo aberto pode ', h('button.link', { type: 'button', onclick: abrirAoVivo }, 'atualizar com o próprio jogo'), '.'))];
 }
 const apoio = () => [h('div.cab.apoio', null, h('img', { src: 'pix.png', alt: 'QR code do Pix de Mreis21', width: 212, height: 212 }), h('div', null, h('h1', null, 'Apoie com Pix'), h('p', null, 'O site e o MRdeck são de graça. Se eles te ajudam no jogo, me pague um energético com qualquer valor.'), h('p.chave', null, PIX), h('button.cheio', { type: 'button', onclick: () => copiar(PIX, 'Chave Pix copiada. Valeu!') }, 'Copiar a chave Pix'), h('p.fraco', null, 'Mreis21')))];
@@ -310,7 +333,7 @@ let TODOS = null;
 const DEMAIS = 6e9; // ninguém paga mais que isso em coins: o MRdeck até a 3.7.1 ainda mandava contas assim
 function usar(d) {
   if (d.versao === 2) d = { ...d, linhas: d.linhas.map((x) => (x.v && !x.v[0] && x.v[1] > DEMAIS ? { ...x, v: undefined, j: undefined } : x)) };
-  LIMITE = TODOS || d.todos === 0 ? { g: Infinity, t: Infinity, e: Infinity } : { g: 300, t: 100, e: d.versao === 3 ? 10 : 30 }; if (TODOS) d = juntarTodos(d, TODOS);
+  if (TODOS) d = juntarTodos(d, TODOS);
   BASE = d; let v = null; try { v = JSON.parse(lerGuardado(localStorage, 'mrdeck-vivo')); } catch { /* guardado estragado */ } CAMBIO = 0; preparar(v?.linhas?.length && v.em > (d.rmt?.em ?? d.em) && Date.now() - v.em < 2 * 3600e3 ? aplicarVivo(d, v.linhas, v.em, v.inteiro) : d);
 }
 // Redesenha sem tirar ninguém do lugar: espera fechar a ficha e terminar de escrever
