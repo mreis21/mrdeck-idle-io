@@ -1,5 +1,5 @@
 // ---- Ranking: os mais fortes do jogo em cartas, com o dono; o que se usa no PvP; e os treinadores ----
-const RK = { busca: '', nomes: null, familia: false, tipo: '', ordem: 'forte', venda: false, quais: 'todos', mostrar: 30 };
+const RK = { busca: '', nomes: null, familia: false, tipo: '', ordem: 'geral', venda: false, quais: 'todos', mostrar: 30 };
 const ME = { faixa: 'todas', ordem: 'uso', tipo: '', mostrar: 40 };
 const MT = { paginas: 1, busca: '', nick: null };
 // Cada leitura guarda o pedido e a resposta; a tela mostra a resposta antiga enquanto a nova não chega
@@ -33,15 +33,15 @@ async function pedirCartasRk(ls) {
   for (const l of faltam) pedidasRk.set(chaveRk(l), Date.now());
   for (let i = 0; i < faltam.length; i += 10) { const lote = faltam.slice(i, i + 10); const r = await mandar('rankingCartas', { ks: lote.map((l) => l.k) }); for (const l of lote) if (r?.r?.[l.k]) cartasRk.set(chaveRk(l), r.r[l.k]); if (pagina === 'ranking') desenhar(); }
 }
-const lugarNaLista = (l) => (RK.ordem === 'forte' && l.pos <= 3 ? l.pos : 0);
-const cartaSimples = (l) => h('.carta.especie', { class: `${l.shiny ? 'shiny' : ''} ${l.posicoes?.ger > 100 ? 'lenda' : ''}` }, h('span.topo', null, h('span.lado', null, l.posicoes?.ger ? notaGrande(l.posicoes.ger, l.posicoes.ger) : null, l.potencia ? h('span.pot', null, `P${l.potencia}`) : null), comEnfeite(boneco(l.especie, l.shiny, '.gr'), enfeite(l.especie, lugarNaLista(l)))), h('span.nomec', null, l.nome), h('span.tipos', null, l.tipos.map((t) => tipoChip(t, '.mini'))), h('span.pe', null, `Nv ${I(l.nivel)}`), h('span.pas', null, l.temIvs ? 'avaliando…' : 'IVs não mostrados'));
+const lugarNaLista = (l) => (RK.ordem !== 'nota' && l.pos <= 3 ? l.pos : 0);
+const cartaSimples = (l) => h('.carta.especie', { class: `${l.shiny ? 'shiny' : ''} ${classeGeral(l.posicoes?.ger)}` }, h('span.topo', null, h('span.lado', null, l.posicoes?.ger ? notaGrande(l.posicoes.ger, l.posicoes.ger) : null, l.potencia ? h('span.pot', null, `P${l.potencia}`) : null), comEnfeite(boneco(l.especie, l.shiny, '.gr'), enfeite(l.especie, lugarNaLista(l)))), h('span.nomec', null, l.nome), h('span.tipos', null, l.tipos.map((t) => tipoChip(t, '.mini'))), h('span.pe', null, `Nv ${I(l.nivel)}`), h('span.pas', null, l.temIvs ? 'avaliando…' : 'IVs não mostrados'));
 function lugar(l, cls = '') {
   const c = cartasRk.get(chaveRk(l)); const vende = l.anuncio && Date.now() - l.em < 20 * 60e3; const poder = l.poder === null ? '–' : I(l.poder); const nota = l.nota === null ? '–' : n2n(l.nota);
   return h(`button.lugar${cls}`, { class: `${l.meu ? 'seu' : ''} ${vende ? 'avenda' : ''}`, 'aria-label': `${l.pos}º, ${l.nome} de ${l.dono ?? 'dono não mostrado'}`, onclick: () => abrirDoRanking(l.k) }, c ? carta(c, { abre: false, ger: l.posicoes?.ger ?? null, lugar: lugarNaLista(l) }) : cartaSimples(l),
-    h('span.base', null, h('span.pos', null, RK.ordem === 'forte' && !RK.venda && RK.quais === 'todos' ? icoLugar(l.pos <= 3 ? l.pos : 0) : null, `${l.pos}º`), h('span.quemr', null, h('span.dono', { title: l.dono ?? '' }, l.dono ?? 'dono não mostrado'), l.meu ? h('span.selo.bom', null, 'seu') : null),
-      RK.ordem === 'forte' ? h('b.med', { title: 'Poder no jogo' }, h('span.espada', { 'aria-hidden': 'true' }, '⚔'), ` ${poder}`) : h('b.med', null, `nota do jogo ${nota}`),
+    h('span.base', null, h('span.pos', null, RK.ordem !== 'nota' && !RK.venda && RK.quais === 'todos' ? icoLugar(l.pos <= 3 ? l.pos : 0) : null, `${l.pos}º`), h('span.quemr', null, h('span.dono', { title: l.dono ?? '' }, l.dono ?? 'dono não mostrado'), l.meu ? h('span.selo.bom', null, 'seu') : null),
+      RK.ordem !== 'nota' ? h('b.med', { title: 'Poder no jogo' }, h('span.espada', { 'aria-hidden': 'true' }, '⚔'), ` ${poder}`) : h('b.med', null, `nota do jogo ${nota}`),
       h('span.topd', null, seloTop(l.posicoes)),
-      h('span.dadosr', null, RK.ordem === 'forte' ? `nota do jogo ${nota}` : `⚔ ${poder}`),
+      h('span.dadosr', null, RK.ordem !== 'nota' ? `nota do jogo ${nota}` : `⚔ ${poder}`),
       h('span.valer', null, h('small', null, 'vale '), l.preco?.melhor ? h('b', { class: l.preco.melhor === 'orb' ? 'gema' : 'moeda', title: CONF[l.preco[l.preco.melhor].confianca]?.[1] ?? '' }, valorCurto(l.preco)) : h('small', null, '?'), l.preco?.melhor && l.preco[l.preco.melhor].confianca === 'baixa' ? h('small.incerto', { title: 'Há poucas vendas parecidas para comparar' }, ' incerto') : null),
       vende ? h('span.venda', null, din(l.anuncio.preco, l.anuncio.moeda), h('small', { class: l.v === 'sim' ? 'bom' : '' }, l.v === 'sim' ? 'no RMT, abaixo do preço' : 'no RMT')) : h('span.venda.fora', null, h('small', null, 'fora do RMT'))));
 }
@@ -64,18 +64,18 @@ function abaFortes() {
   const nome = RK.nomes ? juntar(RK.nomes) : null; const quais = RK.quais === 'p5' ? ' P5' : RK.quais === 'shiny' ? ' Shiny' : '';
   const titulo = `${nome ?? 'Todos os Pokémons'}${quais}${RK.tipo ? ` do tipo ${TIPOS_PT[RK.tipo]}` : ''}${RK.venda ? ' à venda' : ''}`;
   const ls = r?.linhas ?? [];
-  return [h('h1', null, 'Os Pokémons mais fortes do jogo'), h('p.fraco', null, 'Todos os P5 e Shiny do servidor e tudo o que está à venda no RMT, com o dono. Clique numa carta para ver quanto vale e como falar com ele.'),
+  return [h('h1', null, 'Os melhores Pokémons do jogo'), h('p.fraco', null, 'Todos os P5 e Shiny do servidor e tudo o que está à venda no RMT, com o dono. Clique numa carta para ver quanto vale e como falar com ele.'),
     h('.cartao.barraf', null,
       h('form.linha.busca', { onsubmit: (e) => { e.preventDefault(); buscarRk(RK.busca); } }, h('input', { type: 'search', list: 'especies', placeholder: 'Procurar um Pokémon, ex.: Charizard', 'aria-label': 'Procurar um Pokémon', value: RK.busca, oninput: (e) => { RK.busca = e.target.value; if (!e.target.value) buscarRk(''); else if (acharEspecie(e.target.value)) buscarRk(e.target.value); } }), h('button.forte', null, 'Procurar'),
         acharEspecie(RK.busca) ? h('label.chave', null, h('input', { type: 'checkbox', checked: RK.familia, onchange: (e) => { const on = e.target.checked; e.target.blur(); buscarRk(RK.busca, on); } }), 'Com as evoluções') : null, RK.nomes ? h('button', { type: 'button', onclick: () => buscarRk('', false) }, 'Ver todos') : null),
-      h('.linha', null, grupo([['forte', 'Mais fortes hoje'], ['nota', 'Melhores de nascença']], RK.ordem, (k) => { rkMuda({ ordem: k }); }), grupo([['todos', 'Todos'], ['p5', 'P5'], ['shiny', 'Shiny']], RK.quais, (k) => { rkMuda({ quais: k }); }), grupo([['t', 'Com e sem anúncio'], ['v', 'Só à venda']], RK.venda ? 'v' : 't', (k) => { rkMuda({ venda: k === 'v' }); })),
+      h('.linha', null, grupo([['geral', 'Melhor nota geral'], ['forte', 'Mais poder no jogo'], ['nota', 'Melhores de nascença']], RK.ordem, (k) => { rkMuda({ ordem: k }); }), grupo([['todos', 'Todos'], ['p5', 'P5'], ['shiny', 'Shiny']], RK.quais, (k) => { rkMuda({ quais: k }); }), grupo([['t', 'Com e sem anúncio'], ['v', 'Só à venda']], RK.venda ? 'v' : 't', (k) => { rkMuda({ venda: k === 'v' }); })),
       tiposBotoes(RK.tipo, (t) => rkMuda({ tipo: t }))),
-    h('h2', null, titulo, h('span.fraco.como', null, RK.ordem === 'forte' ? ' do maior poder para o menor' : ' da maior nota para a menor')),
+    h('h2', null, titulo, h('span.fraco.como', null, { geral: ' da maior nota geral para a menor', forte: ' do maior poder para o menor', nota: ' da maior nota do jogo para a menor' }[RK.ordem])),
     erro ? h('.aviso.ruim', null, erro) : !r || esperando ? girando('Montando o ranking…') : [fonteDoRanking(r),
       !ls.length ? (r.pronta ? h('.vazio', null, RK.venda ? 'Nenhum à venda com esse filtro agora.' : 'Nenhum encontrado com esse filtro.') : null)
         : [ls.length >= 3 && !RK.venda ? [h('.podio', null, ls.slice(0, 3).map((l, i) => lugar(l, `.d${i + 1}`))), h('.lugares', null, ls.slice(3).map((l) => lugar(l)))] : h('.lugares', null, ls.map((l) => lugar(l))),
           r.mais ? h('.linha.centro', null, h('button', { disabled: !r.pronta, onclick: () => { RK.mostrar += 30; desenhar(true); } }, r.pronta ? 'Ver mais 30' : 'Consultando…')) : null]],
-    h('details.cartao.explica', null, h('summary', null, 'Como esse ranking é feito'), h('p', null, h('b', null, 'Poder'), ' é nível × 10 × a força de nascimento, a conta do próprio jogo. ', h('b', null, 'Nota'), ' olha só o nascimento: IVs, qualidade, potência e shiny. O número grande da carta é a ', h('b', null, 'nota geral'), ', feita do poder: o 10º mais forte do servidor vale 100, e quem passa de 100 vira carta de lenda.'),
+    h('details.cartao.explica', null, h('summary', null, 'Como esse ranking é feito'), h('p', null, h('b', null, 'Poder'), ' é nível × 10 × a força de nascimento, a conta do próprio jogo. ', h('b', null, 'Nota do jogo'), ' olha só o nascimento: IVs, qualidade, potência e shiny. O número grande da carta é a ', h('b', null, 'nota geral'), ', a mesma do site: soma os pontos do nível, de ser shiny (30), da potência (P5 vale 24), da qualidade e dos IVs no lugar (até 15 cada) e da espécie. Acima de 100 é Lenda, de 110 em diante é Mítico, e não tem teto.'),
       h('p', null, 'O jogo tem listas públicas com todos os P5 e todos os Shiny. Um P1 a P4 comum só aparece quando está entre os 50 mais fortes ou quando o dono anuncia no RMT. Os outros o jogo não mostra a ninguém, então não entram aqui.')),
     listaDeEspecies(), quadroDoSite()];
 }

@@ -14,13 +14,16 @@ const lugaresDe = (ps) => (ps ? [{ onde: 'Geral', curto: 'geral', ...ps.geral },
 const melhorLugar = (ps) => lugaresDe(ps).filter((l) => l.certa && l.pos <= 5).sort((a, b) => a.pos - b.pos)[0] ?? null;
 const fraseLugar = (l) => `${l.pos}º ${l.curto === 'geral' ? 'no geral' : l.curto === 'da espécie' ? 'da espécie' : `do tipo ${l.curto}`}`;
 function seloTop(ps) { const l = melhorLugar(ps); return l ? h(`span.top5.t${Math.min(l.pos, 4)}`, { title: lugaresDe(ps).filter((x) => x.certa && x.pos <= 5).map(fraseLugar).join(', ') }, icoLugar(l.pos), h('span', null, l.pos > 3 ? 'Top 5 ' : `${l.pos}º `, l.curto)) : null; }
+// De onde vem a nota geral: "Nível 36, shiny 30, P5 24…"
+const PARTES_NOTA = [['nivel', 'nível'], ['shiny', 'shiny'], ['potencia', 'potência'], ['juntos', 'P5 e shiny juntos'], ['qualidade', 'qualidade'], ['ivs', 'IVs no lugar'], ['nascimento', 'nascimento'], ['especie', 'espécie']];
+const pontosEmTexto = (o) => (o ? `Pontos: ${juntar(PARTES_NOTA.filter(([k]) => o[k]).map(([k, n]) => `${n} ${o[k]}`))}.` : '');
 // O quadro com as posições. pedido: o que o motor precisa para conferir ({ k } ou { id, pokemon })
 function quadroPosicoes(ps, pedido = null) {
   const caixa = h('.posicoes');
   const pintar = (p, aviso = null) => {
     const falta = lugaresDe(p).some((l) => !l.certa);
-    caixa.replaceChildren(h('p.gerp', null, 'Nota geral ', h('b', { class: p.ger > 100 ? 'lendat' : '' }, String(p.ger)), p.ger > 100 ? ' de lenda' : ' de 100', h('span.fraco', null, '. Conta o nível de hoje e a força de nascimento.')), h('.lugs', null, lugaresDe(p).map((l) => h(`.lug${l.certa && l.pos <= 5 ? `.t${Math.min(l.pos, 4)}` : ''}`, { style: l.cor ? `--cor:${l.cor}` : null }, icoLugar(l.certa ? l.pos : 0), h('b', null, `${I(l.pos)}º`), h('span', null, l.onde), l.certa ? (l.pos <= 5 ? h('small', null, 'Top 5') : null) : h('small.fraco', null, 'ou mais abaixo')))),
-      h('p.fraco.notap', null, p.fora ? 'Ele não aparece nas listas do jogo, então este é o lugar que o poder dele teria. ' : 'Pelo poder, entre os P5, os Shiny, os que estão à venda e os 50 do Pokémon Forte. ', falta && pedido ? h('button.liso', { onclick: conferir }, 'Conferir agora') : null, aviso ? h('span.ruim', null, ` ${aviso}`) : null));
+    caixa.replaceChildren(h('p.gerp', null, 'Nota geral ', h('b', { class: p.ger > 100 ? 'lendat' : '' }, String(p.ger)), p.ger >= 110 ? ', Mítico' : p.ger > 100 ? ', Lenda' : '', h('span.fraco', null, `. ${pontosEmTexto(p.pontos)}`)), h('.lugs', null, lugaresDe(p).map((l) => h(`.lug${l.certa && l.pos <= 5 ? `.t${Math.min(l.pos, 4)}` : ''}`, { style: l.cor ? `--cor:${l.cor}` : null }, icoLugar(l.certa ? l.pos : 0), h('b', null, `${I(l.pos)}º`), h('span', null, l.onde), l.certa ? (l.pos <= 5 ? h('small', null, 'Top 5') : null) : h('small.fraco', null, 'ou mais abaixo')))),
+      h('p.fraco.notap', null, p.fora ? 'Ele não aparece nas listas do jogo, então este é o lugar que a nota dele teria. ' : 'Pela nota geral, entre os P5, os Shiny, os que estão à venda e os 50 do Pokémon Forte. ', !p.especie.certa && pedido ? h('button.liso', { onclick: conferir }, 'Conferir agora') : falta ? 'Os lugares com “ou mais abaixo” ficam certos quando as listas do jogo terminarem de ser lidas.' : null, aviso ? h('span.ruim', null, ` ${aviso}`) : null));
   };
   async function conferir() {
     caixa.querySelector('.notap')?.replaceChildren(h('span.gira', { 'aria-hidden': 'true' }), ' Lendo as listas do jogo, uma página por vez…');

@@ -4,7 +4,8 @@ const ORDEM_IV = [['hp', 'HP'], ['atk', 'ATQ'], ['def', 'DEF'], ['spAtk', 'ATE']
 const tipoChip = (t, cls = '') => h(`span.tipo${cls}`, { style: `background:${CORES_TIPO[t] ?? '#777'}` }, TIPOS_PT[t] ?? t);
 const faixa = (n) => (n >= 80 ? 'craque' : n >= 65 ? 'forte' : n >= 50 ? 'bom' : n >= 35 ? 'comum' : 'fraco');
 
-const notaGrande = (n, ger) => [h(`b.nt${n > 99 ? '.tres' : ''}`, null, String(n)), ger ? h('small.ger', { title: 'Nota geral: conta o nível e a força de nascimento. Acima de 100 é lenda.' }, ger > 100 ? 'LENDA' : 'GERAL') : null];
+const classeGeral = (g) => (g >= 110 ? 'lenda mito' : g > 100 ? 'lenda' : '');
+const notaGrande = (n, ger) => [h(`b.nt${n > 99 ? '.tres' : ''}`, null, String(n)), ger ? h('small.ger', { title: 'Nota geral: nível, shiny, potência, qualidade, IVs no lugar e espécie. Acima de 100 é Lenda, de 110 em diante é Mítico.' }, ger >= 110 ? 'MÍTICO' : ger > 100 ? 'LENDA' : 'GERAL') : null];
 const cartasProntas = new Map(); // 'conta:id' → carta
 const cartasPedidas = new Map();
 const chaveCarta = (conta, id) => `${conta}:${id}`;
@@ -13,7 +14,7 @@ const chaveCarta = (conta, id) => `${conta}:${id}`;
 // ger: a nota geral do Ranking (conta o nível), no lugar da nota da carta; acima de 100 é carta de lenda
 function carta(x, { extra = null, abre = true, cls = '', conta = null, ger = null, lugar = 0 } = {}) {
   if (!x) return h(`.carta.vazia${cls}`, null, h('span.fraco', null, 'avaliando…'));
-  return h(`${abre ? 'button' : 'div'}.carta.p${x.potencia}${x.shiny ? '.shiny' : ''}${ger > 100 ? '.lenda' : ''}${cls}`, { title: abre ? `Ver de onde vem a nota ${x.nota}` : null, 'aria-label': `${x.nome}, nota ${ger ?? x.nota}, potência ${x.potencia}${x.shiny ? ', shiny' : ''}`, onclick: abre ? () => (conta && x.id ? abrirPokemon(conta, x.id) : abrirCarta(x)) : null },
+  return h(`${abre ? 'button' : 'div'}.carta.p${x.potencia}${x.shiny ? '.shiny' : ''}${ger > 100 ? '.lenda' : ''}${ger >= 110 ? '.mito' : ''}${cls}`, { title: abre ? `Ver de onde vem a nota ${x.nota}` : null, 'aria-label': `${x.nome}, nota ${ger ?? x.nota}, potência ${x.potencia}${x.shiny ? ', shiny' : ''}`, onclick: abre ? () => (conta && x.id ? abrirPokemon(conta, x.id) : abrirCarta(x)) : null },
     h('span.topo', null, h('span.lado', null, notaGrande(ger ?? x.nota, ger), h('span.pot', null, `P${x.potencia}`), x.shiny ? h('span.brilho', { title: 'Shiny' }) : null, (() => { const l = ger ? null : melhorLugar(x.posicoes); return l ? icoLugar(l.pos, '.nac') : null; })()), comEnfeite(boneco(x.especie, x.shiny, '.gr'), enfeite(x.especie, lugar))),
     extra ? h('span.fita', null, extra) : null,
     h('span.nomec', null, x.nome), h('span.tipos', null, x.tipos.map((t) => tipoChip(t, '.mini'))),

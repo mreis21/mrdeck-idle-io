@@ -5,6 +5,7 @@
 const { nomeDe, especieDe, carregar, STATS } = require('./motor-pvp');
 const { abrir } = require('./guarda');
 const J = require('./nota-jogo');
+const G = require('./nota-geral');
 const { pesosDosIvs } = require('./nucleo-ficha');
 const { comumDe } = require('./figuras');
 
@@ -21,7 +22,6 @@ const MAX_PAGINAS = 12;
 // 24 por página. O primeiro grupo de cada volta é o que mais importa
 const RMT_CHEIA = [{ nome: 'shiny', soShiny: true, por: 'nivel', paginas: 90 }, { nome: 'p5', soP5: true, por: 'nivel', paginas: 60 }, { nome: 'total', por: 'nivel', paginas: 40 }, { nome: 'total', por: 'nota', paginas: 12 }];
 const RMT_LEVE = [{ nome: 'shiny', soShiny: true, paginas: 10 }, { nome: 'p5', soP5: true, paginas: 8 }, { nome: 'total', paginas: 5 }];
-const REF = 96900; // o 10º mais forte em 29/12/2026, até o geral ser lido pela primeira vez
 const CAMPOS = ['id', 'speciesId', 'level', 'quality', 'potencia', 'shiny', 'nota', 'poder', 'ivs', 'refino', 'refinoTotal', 'tmElemental', 'tmFisico', 'tmAoe', 'zmoveInicial', 'desmoralizado'];
 const tres = (v) => { const k = 10 ** Math.max(0, Math.floor(Math.log10(Math.max(1, v))) - 2); return Math.round(v / k) * k; }; // três algarismos bastam para um valor estimado
 const temIvs = (f) => !!f?.ivs && STATS.every((k) => Number(f.ivs[k]) >= 1);
@@ -36,7 +36,9 @@ const maximos = new Map(); // espécie|potência|shiny → força máxima
 const maximo = (e, p, s) => { const k = `${e}|${p}|${s ? 1 : 0}`; if (!maximos.has(k)) maximos.set(k, J.forcaMax(e, p, s)); return maximos.get(k); };
 let todas = null;
 const especies = () => (todas ??= [...new Set([...carregar().U.SPECIES.values()].map((e) => e.id))]);
-const ORDEM = { forte: { criterio: 'nivel', de: (x) => x.poder, daLista: (f) => Number(f.level) || 0, teto: (nivel) => nivel * 10 }, nota: { criterio: 'nota', de: (x) => x.nota, daLista: (f) => J.notaCerta(f) ?? (Number(f.nota) || 0), teto: (nota) => nota } };
+// 'geral' é a nota geral; lê do jogo as mesmas páginas que 'forte' (as listas só ordenam por nível, nota de nascença e recentes)
+const lei = (f) => (f.ordem === 'geral' ? { ...f, ordem: 'forte' } : f);
+const ORDEM = { geral: { de: (x) => x.geral }, forte: { criterio: 'nivel', de: (x) => x.poder, daLista: (f) => Number(f.level) || 0, teto: (nivel) => nivel * 10 }, nota: { criterio: 'nota', de: (x) => x.nota, daLista: (f) => J.notaCerta(f) ?? (Number(f.nota) || 0), teto: (nota) => nota } };
 
 class Ranking {
   // consultas: quem pergunta ao jogo; meus(): os nicks das suas contas; aoVender(linhas): os anúncios achados; aoMudar(): algo novo na lista
@@ -47,8 +49,8 @@ class Ranking {
   }
   // Com milhares de Pokémons, gravar a cada página pesa no disco: junta e grava de vez em quando
   gravar() { if (!this.gravarEm) { this.guarda.set(this.guarda.get()); return; } this.relogio ??= setTimeout(() => { this.relogio = null; this.guarda.set(this.guarda.get()); }, this.gravarEm); }
-  // Poder e nota de cada ficha, feitos uma vez só
-  forca(f) { this.contas ??= new WeakMap(); let c = this.contas.get(f); if (!c) { c = { poder: J.poderDe(f), nota: J.notaCerta(f) }; this.contas.set(f, c); } return c; }
+  // Poder, nota do jogo e nota geral de cada ficha, feitos uma vez só
+  forca(f) { this.contas ??= new WeakMap(); let c = this.contas.get(f); if (!c) { c = { poder: J.poderDe(f), nota: J.notaCerta(f), geral: G.notaGeral(f) }; this.contas.set(f, c); } return c; }
   // Os da mesma espécie e do mesmo dono, sem percorrer todos
   irmaosDe(e, dono) {
     const d = this.guarda.get().p; if (!this.donos) { this.donos = new Map(); for (const [k, x] of Object.entries(d)) this.anotar(k, x); }
@@ -73,23 +75,23 @@ class Ranking {
     for (const [k, x] of Object.entries(d)) { const g = `${baixo(x.d)}|${x.f.speciesId}`; const l = por.get(g); if (l) l.push([k, x]); else por.set(g, [[k, x]]); }
     for (const l of por.values()) for (const [k, x] of l) if (!x.f.id && l.some(([q, y]) => q !== k && d[q] && (y.f.id || y.em > x.em) && (y.f.level === x.f.level || mesmo(y.f, x.f)))) delete d[k];
   }
-  // f: { busca, nomes, tipo, ordem: 'forte' | 'nota', venda, quais: 'todos' | 'p5' | 'shiny' }
+  // f: { busca, nomes, tipo, ordem: 'geral' | 'forte' | 'nota', venda, quais: 'todos' | 'p5' | 'shiny' }
   limpo(f = {}) {
     const nomes = [...new Set((Array.isArray(f.nomes) && f.nomes.length ? f.nomes : [f.busca ?? '']).map((x) => String(x).trim().slice(0, 32)))].slice(0, 6);
-    return { nomes: nomes.length ? nomes : [''], tipo: /^[A-Z]{3,10}$/.test(f.tipo ?? '') ? f.tipo : '', ordem: f.ordem === 'nota' ? 'nota' : 'forte', venda: !!f.venda, quais: ['p5', 'shiny'].includes(f.quais) ? f.quais : 'todos' };
+    return { nomes: nomes.length ? nomes : [''], tipo: /^[A-Z]{3,10}$/.test(f.tipo ?? '') ? f.tipo : '', ordem: ['geral', 'nota'].includes(f.ordem) ? f.ordem : 'forte', venda: !!f.venda, quais: ['p5', 'shiny'].includes(f.quais) ? f.quais : 'todos' };
   }
   serve(x, f) {
     const n = (nomeDe(x.f.speciesId) ?? '').toLowerCase();
     return (!f.nomes[0] || f.nomes.some((y) => n.includes(y.toLowerCase()))) && (!f.tipo || especieDe(x.f.speciesId).t.includes(f.tipo)) && (f.quais !== 'p5' || Number(x.f.potencia) >= 5) && (f.quais !== 'shiny' || x.f.shiny);
   }
   achados(f) {
-    const agora = Date.now(); const s = this.sessoes.get(JSON.stringify(f)); const meus = new Set(this.meus().map((x) => String(x).toLowerCase())); const l = [];
+    const agora = Date.now(); const s = this.sessoes.get(JSON.stringify(lei(f))); const meus = new Set(this.meus().map((x) => String(x).toLowerCase())); const l = [];
     for (const [k, x] of Object.entries(this.guarda.get().p)) {
       if (!this.serve(x, f)) continue;
       const a = x.a && agora - x.em < ANUNCIO_VALE ? x.a : null;
       if (f.venda && (!a || (s?.pronta && x.em < s.em))) continue;
       const c = this.forca(x.f); const nota = c.nota ?? x.f.nota ?? null; const poder = c.poder;
-      l.push({ k, f: x.f, dono: x.d, em: x.em, anuncio: a, nota, poder, meu: meus.has(String(x.d).toLowerCase()) });
+      l.push({ k, f: x.f, dono: x.d, em: x.em, anuncio: a, nota, poder, geral: c.geral, meu: meus.has(String(x.d).toLowerCase()) });
     }
     const v = ORDEM[f.ordem].de;
     return l.filter((x) => v(x) !== null && v(x) !== undefined).sort((p, q) => v(q) - v(p) || (q.nota ?? 0) - (p.nota ?? 0) || q.f.level - p.f.level);
@@ -102,8 +104,8 @@ class Ranking {
     const l = this.achados(f);
     return { em: s.em, pronta: s.pronta, erro: s.erro, totais: Object.fromEntries(s.fontes.filter((x) => x.total !== null && !x.busca).map((x) => [x.lista, x.total])), achados: l.length, mais: l.length > alvo || s.fontes.some((x) => !x.fim), linhas: l.slice(0, alvo).map((x, i) => ({ pos: i + 1, posicoes: this.posicoes(x.f, x.k), k: x.k, dono: x.dono, meu: x.meu, anuncio: x.anuncio, em: x.em, nota: x.nota, poder: x.poder, especie: x.f.speciesId, nome: nomeDe(x.f.speciesId), tipos: especieDe(x.f.speciesId).t, shiny: !!x.f.shiny, potencia: Number(x.f.potencia) || null, nivel: x.f.level, temIvs: temIvs(x.f) })) };
   }
-  sessao(f, novo) {
-    const k = JSON.stringify(f); const a = this.sessoes.get(k);
+  sessao(pedida, novo) {
+    const f = lei(pedida); const k = JSON.stringify(f); const a = this.sessoes.get(k);
     if (a && !novo && !(a.erro && Date.now() - a.em > 20e3) && Date.now() - a.em < SESSAO_VALE) return a;
     const listas = f.quais === 'todos' ? ['p5', 'shiny', 'rmt'] : [f.quais];
     const s = { f, em: Date.now(), alvo: PASSO, pronta: false, erro: null, indo: false, novo, fontes: [
@@ -166,8 +168,8 @@ class Ranking {
   enxugar() {
     const d = this.guarda.get().p; const ks = Object.keys(d); if (ks.length <= MAX_GUARDADOS) return;
     const agora = Date.now(); const velho = (x) => !vale(x, agora); const g = this.guarda.get(); const peso = (x) => (velho(x) ? 2 : x.a && agora - x.em < ANUNCIO_VALE ? 0 : Number(x.f.potencia) >= 5 ? 0.5 : 1);
-    // primeiro os que já não contam para posição; depois os mais fracos fora do RMT, e daí para baixo a posição deixa de ser certa
-    for (const k of ks.sort((a, b) => peso(d[b]) - peso(d[a]) || (this.forca(d[a].f).poder ?? 0) - (this.forca(d[b].f).poder ?? 0)).slice(0, ks.length - MAX_GUARDADOS * 0.9)) { if (!velho(d[k])) g.fora = { poder: Math.max(this.forca(d[k].f).poder ?? 0, agora - (g.fora?.em ?? 0) < VALE_POS ? g.fora.poder : 0), em: agora }; delete d[k]; }
+    // primeiro os que já não contam para posição; depois os de nota mais baixa fora do RMT, e daí para baixo a posição deixa de ser certa
+    for (const k of ks.sort((a, b) => peso(d[b]) - peso(d[a]) || (this.forca(d[a].f).geral ?? 0) - (this.forca(d[b].f).geral ?? 0)).slice(0, ks.length - MAX_GUARDADOS * 0.9)) { if (!velho(d[k])) g.fora = { nota: Math.max(this.forca(d[k].f).geral ?? 0, agora - (g.fora?.em ?? 0) < VALE_POS ? g.fora.nota ?? Infinity : 0), em: agora }; delete d[k]; }
   }
   // ---- Posições: geral, por tipo e por Pokémon, entre todos os que o jogo mostra (P5, Shiny, à venda e os 50 do Pokémon Forte) ----
   // Até que nível cada lista foi lida para este recorte. Uma leitura geral também vale para um tipo ou uma espécie.
@@ -176,48 +178,45 @@ class Ranking {
     for (const [k, l] of Object.entries(c)) { const [lista, t, b] = k.split('|'); if (!(lista in n) || (t && !ts.includes(t)) || (b && !(nome && nome.includes(b)))) continue; for (const x of l) if (agora - x.em < VALE_POS && x.em > desde) n[lista] = Math.min(n[lista], x.n); }
     return n;
   }
-  // Acima deste poder não falta ninguém: a posição é certa
-  certezaDe(escopo = {}) {
-    const n = this.lidos(escopo); const serve = (e) => (escopo.especie ? especieDe(e).id === especieDe(escopo.especie).id : !escopo.tipo || especieDe(e).t.includes(escopo.tipo));
-    // o Pokémon Forte traz os 50 maiores do servidor inteiro, comuns também: acima do último dele não falta ninguém, de tipo nenhum
-    const ate = (m) => Math.max(...['p5', 'shiny', 'rmt'].map((l) => (m[l] === Infinity ? Infinity : this.tetoDa(l, m, 'todos', serve))));
-    // quem foi esquecido por falta de espaço pode estar abaixo de fora.poder; o que foi lido depois disso já trouxe todos de volta
-    const { fora } = this.guarda.get(); if (!fora || Date.now() - fora.em >= VALE_POS) return Math.min(ate(n), n.forte);
-    return Math.min(Math.max(fora.poder + 1, ate(n)), ate(this.lidos(escopo, fora.em)), n.forte);
+  // Quem ainda não foi lido, no melhor nascimento possível: até que nota ele chegaria. Separado pela lista que o mostraria.
+  escondidos(n, serve) {
+    const e = Math.max(0, ...especies().filter(serve).map(G.daEspecie)); const ate = (nivel, p, shiny) => (nivel > 0 ? G.doNivel(nivel) + e + G.melhorNascimento(p, shiny) : 0);
+    return { p5: Math.max(ate(n.p5, 5, false), n.p5 <= n.shiny ? ate(n.p5, 5, true) : 0), shiny: Math.max(ate(n.shiny, 4, true), n.shiny < n.p5 ? ate(n.shiny, 5, true) : 0), rmt: ate(n.rmt, 4, false) };
   }
-  // Os que valem para posição, do maior poder para o menor. Refeito só quando a lista muda.
+  // Acima desta nota não falta ninguém: a posição é certa
+  certezaDe(escopo = {}) {
+    const serve = (e) => (escopo.especie ? especieDe(e).id === especieDe(escopo.especie).id : !escopo.tipo || especieDe(e).t.includes(escopo.tipo));
+    // sem a lista Pokémon Forte, pode faltar um comum de nível alto que não está à venda
+    const ate = (n) => (n.forte === Infinity ? Infinity : Math.max(...Object.values(this.escondidos(n, serve))));
+    // quem foi esquecido por falta de espaço tem até fora.nota; o que foi lido depois disso já trouxe todos de volta
+    const { fora } = this.guarda.get(); const tudo = ate(this.lidos(escopo)); if (!fora || Date.now() - fora.em >= VALE_POS) return tudo;
+    return Math.max(tudo, Math.min(fora.nota ?? Infinity, ate(this.lidos(escopo, fora.em))));
+  }
+  // Os que valem para posição, da maior nota geral para a menor. Refeito só quando a lista muda.
   ordenados() {
     if (this.guardado?.v === this.versao && Date.now() - this.guardado.em < 60e3) return this.guardado;
-    const agora = Date.now(); const l = Object.entries(this.guarda.get().p).filter(([, x]) => vale(x, agora)).map(([k, x]) => ({ k, x, e: especieDe(x.f.speciesId).id, t: especieDe(x.f.speciesId).t, poder: this.forca(x.f).poder })).filter((y) => y.poder).sort((a, b) => b.poder - a.poder || String(a.k).localeCompare(b.k));
+    const agora = Date.now(); const l = Object.entries(this.guarda.get().p).filter(([, x]) => vale(x, agora)).map(([k, x]) => ({ k, x, e: especieDe(x.f.speciesId).id, t: especieDe(x.f.speciesId).t, poder: this.forca(x.f).poder, geral: this.forca(x.f).geral })).filter((y) => y.poder && y.geral !== null).sort((a, b) => b.geral - a.geral || b.poder - a.poder || String(a.k).localeCompare(b.k));
     return (this.guardado = { v: this.versao, em: agora, l, certeza: new Map() });
   }
-  // A nota geral, estilo carta de futebol: 100 é o 10º mais forte do servidor, e quem passa dele vira lenda (101, 102, 103…).
-  // Escala do poder (nível × força de nascimento), então segue sempre a mesma ordem do ranking.
-  referencia() { const g = this.guarda.get(); const { l } = this.ordenados(); if (l.length >= 10 && l[9].poder >= this.certo({})) g.ref = l[9].poder; return g.ref ?? REF; }
-  geral(poder) { return poder > 0 ? Math.min(110, Math.max(1, Math.round(100 + 18 * Math.log(poder / this.referencia())))) : null; }
   certo(escopo) { const g = this.ordenados(); const k = `${escopo.tipo ?? ''}|${escopo.especie ?? ''}`; if (!g.certeza.has(k)) g.certeza.set(k, this.certezaDe(escopo)); return g.certeza.get(k); }
-  // Vale para qualquer ficha: a de um ranking, a de um treinador ou a sua. Quem não está nas listas recebe a posição que o poder dele teria.
+  // Vale para qualquer ficha: a de um ranking, a de um treinador ou a sua. Quem não está nas listas recebe a posição que a nota dele teria.
   posicoes(ficha, k = null) {
-    const poder = J.poderDe(ficha); const e = especieDe(ficha?.speciesId); if (!poder || !e) return null;
-    const { l } = this.ordenados(); const eu = k ?? (ficha.id ? `i${ficha.id}` : null); const i = l.findIndex((x) => x.k === eu); const antes = i >= 0 ? l.slice(0, i) : l.filter((x) => x.poder > poder);
-    const em = (escopo, serve) => ({ pos: antes.filter(serve).length + 1, certa: poder >= this.certo(escopo) });
-    return { poder, ger: this.geral(poder), fora: i < 0, geral: em({}, () => true), tipos: e.t.map((t) => ({ tipo: t, ...em({ tipo: t }, (x) => x.t.includes(t)) })), especie: { nome: nomeDe(e.id), ...em({ especie: e.id }, (x) => x.e === e.id) } };
+    const poder = J.poderDe(ficha); const nota = G.notaGeral(ficha); const e = especieDe(ficha?.speciesId); if (!poder || nota === null || !e) return null;
+    const { l } = this.ordenados(); const eu = k ?? (ficha.id ? `i${ficha.id}` : null); const i = l.findIndex((x) => x.k === eu); const antes = i >= 0 ? l.slice(0, i) : l.filter((x) => x.geral > nota);
+    const em = (escopo, serve) => ({ pos: antes.filter(serve).length + 1, certa: nota > this.certo(escopo) });
+    return { poder, ger: Math.max(1, Math.round(nota)), pontos: G.inteiros(ficha), fora: i < 0, geral: em({}, () => true), tipos: e.t.map((t) => ({ tipo: t, ...em({ tipo: t }, (x) => x.t.includes(t)) })), especie: { nome: nomeDe(e.id), ...em({ especie: e.id }, (x) => x.e === e.id) } };
   }
-  // Lê o que falta para dizer a posição deste Pokémon: a espécie dele e, se preciso, os tipos
+  // Lê o que falta para dizer a posição deste Pokémon entre os da espécie dele. A geral e a do tipo pedem as listas inteiras do jogo, que a leitura aos poucos traz.
   async confirmar(ficha, k = null) {
-    const nome = nomeDe(ficha.speciesId);
-    for (const [f, falta] of [[{ nomes: [nome] }, (p) => !p.especie.certa], ...especieDe(ficha.speciesId).t.map((t) => [{ tipo: t }, (p) => !p.tipos.find((x) => x.tipo === t).certa && p.tipos.find((x) => x.tipo === t).pos <= 60]), [{}, (p) => !p.geral.certa && p.geral.pos <= 100]]) {
-      const p = this.posicoes(ficha, k); if (!p || !falta(p)) continue;
-      await this.lerAte(this.limpo(f), p.poder);
-    }
+    const p = this.posicoes(ficha, k); if (p && !p.especie.certa) await this.lerAte(this.limpo({ nomes: [nomeDe(ficha.speciesId)] }), G.notaGeral(ficha));
     return this.posicoes(ficha, k);
   }
-  // Lê um recorte até não poder faltar ninguém acima de `poder` (ou até os `alvo` primeiros)
-  async lerAte(f, poder = 0, alvo = PASSO, antes = async () => {}) {
-    const s = { ...this.sessao(f, true), novo: true, alvo }; this.sessoes.set(JSON.stringify(f), s);
+  // Lê um recorte até não poder faltar ninguém com nota acima de `nota` (ou, sem ela, até os `alvo` mais fortes)
+  async lerAte(f, nota = 0, alvo = PASSO, antes = async () => {}) {
+    const s = { ...this.sessao(f, true), novo: true, alvo }; this.sessoes.set(JSON.stringify(lei(f)), s);
     const escopo = f.tipo ? { tipo: f.tipo } : {}; const serve = (e) => (!f.tipo || especieDe(e).t.includes(f.tipo)) && (!f.nomes[0] || baixo(nomeDe(e)).includes(baixo(f.nomes[0])));
-    const passa = () => { const n = this.lidos(escopo); for (const x of s.fontes) if (x.lista in n) n[x.lista] = Math.min(n[x.lista], x.fim ? 0 : x.ultimo ?? Infinity); return ['p5', 'shiny', 'rmt'].some((l) => { const y = s.fontes.find((z) => z.lista === l); return y && !y.fim && this.tetoDa(l, n, 'todos', serve) > poder; }); };
-    for (let x = this.proxima(s); x && (!poder || passa()); x = this.proxima(s)) { await antes(); await this.lerPagina(s, x); }
+    const falta = () => { const n = this.lidos(escopo); for (const x of s.fontes) if (x.lista in n) n[x.lista] = Math.min(n[x.lista], x.fim ? 0 : x.ultimo ?? Infinity); const e = this.escondidos(n, serve); return s.fontes.filter((x) => !x.fim && x.pag < MAX_PAGINAS + 2 && (e[x.lista] ?? 0) > nota).sort((a, b) => e[b.lista] - e[a.lista] || a.pag - b.pag)[0] ?? null; };
+    const prox = () => (nota ? falta() : this.proxima(s)); for (let x = prox(); x; x = prox()) { await antes(); await this.lerPagina(s, x); }
     s.pronta = true; s.novo = false; this.sumiram(s); this.enxugar(); this.gravar(); this.mudou();
   }
   // ---- Leitura completa, para o site: o geral, os 18 tipos e os Pokémons que mais aparecem. Devagar, deixando folga para você. ----
@@ -227,17 +226,17 @@ class Ranking {
     try {
       const passo = async () => { if (!j.parar) await this.consultas.folga?.(20, () => j.parar); if (j.parar) throw Object.assign(new Error('parou'), { parou: true }); };
       // uma janela aberta no jogo ou uma queda não perde o que já foi lido: espera e tenta de novo
-      const anda = async (o, f, alvo) => { j.o = o; this.mudou(); for (let vez = 1; ; vez++) { try { await this.lerAte(this.limpo(f), 0, alvo, passo); break; } catch (e) { if (e.parou || vez >= 6) throw e; j.aviso = e.message; this.mudou(); for (let i = 0; i < 20; i++) { if (j.parar) break; await new Promise((ok) => setTimeout(ok, this.pausa ?? 1000)); } } } j.aviso = null; j.feito++; };
+      const anda = async (o, f, alvo, nota = 0) => { j.o = o; this.mudou(); for (let vez = 1; ; vez++) { try { await this.lerAte(this.limpo(f), nota, alvo, passo); break; } catch (e) { if (e.parou || vez >= 6) throw e; j.aviso = e.message; this.mudou(); for (let i = 0; i < 20; i++) { if (j.parar) break; await new Promise((ok) => setTimeout(ok, this.pausa ?? 1000)); } } } j.aviso = null; j.feito++; };
       j.o = 'rmt'; this.mudou(); await this.lerRmt(() => j.parar, { cheia }); j.feito++; if (j.parar) return false; if (soRmt) return true;
       await anda('geral', {}, 100);
       for (const t of tipos) await anda(t, { tipo: t }, PASSO);
       const conta = new Map(); for (const x of this.ordenados().l) conta.set(x.e, (conta.get(x.e) ?? 0) + 1);
       const faltam = [...conta].filter(([e]) => { const t = this.top5De(e); return t.certos < Math.min(5, t.total); }).sort((a, b) => b[1] - a[1]).slice(0, porEspecie); j.total = 2 + tipos.length + faltam.length;
-      for (const [e] of faltam) await anda(nomeDe(e), { nomes: [nomeDe(e)] }, 5);
+      for (const [e] of faltam) await anda(nomeDe(e), { nomes: [nomeDe(e)] }, 5, this.ordenados().l.filter((x) => x.e === e)[4]?.geral ?? 0);
       return true;
     } catch (e) { if (e.parou) return false; throw e; } finally { this.leitura = null; this.mudou(); }
   }
-  top5De(e) { const l = this.ordenados().l.filter((x) => x.e === e); const c = this.certo({ especie: e }); return { total: l.length, certos: l.filter((x) => x.poder >= c).length }; }
+  top5De(e) { const l = this.ordenados().l.filter((x) => x.e === e); const c = this.certo({ especie: e }); return { total: l.length, certos: l.filter((x) => x.geral > c).length }; }
   // ---- O RMT que interessa. São mais de 17 mil anúncios, 24 por página: ler tudo pesaria no servidor e no computador.
   // A volta cheia lê todos os shiny, todos os P5 e os comuns de nível e nota mais altos; quem não aparece mais nesses grupos saiu da venda.
   // Entre uma e outra, a volta leve lê só os anúncios novos, até chegar nos que já conhecia. Quem é vendido sai pela Tabela de preços. ----
@@ -311,11 +310,9 @@ class Ranking {
   // Dois arquivos: "dados" abre o site rápido, com o topo de cada ranking; "todos" chega logo depois, com o resto (todos os Shiny, todos os P5 e quem está à venda)
   // junto: tudo num arquivo só, para quem envia à mão
   paraSite(preco, figura = () => null, { junto = false } = {}) {
-    const { l } = this.ordenados(); const certo = { g: Math.min(1000, l.filter((x) => x.poder >= this.certo({})).length), t: {}, e: {} };
-    for (const t of new Set(l.flatMap((x) => x.t))) certo.t[t] = Math.min(500, l.filter((x) => x.t.includes(t) && x.poder >= this.certo({ tipo: t })).length);
-    for (const e of new Set(l.map((x) => x.e))) certo.e[e] = Math.min(300, this.top5De(e).certos);
+    const { l } = this.ordenados();
     const agora = Date.now(); const aVenda = (x) => x.a && agora - x.em < ANUNCIO_VALE; const conta = {}; const cabe = (k, n) => (conta[k] = (conta[k] ?? 0) + 1) <= n;
-    const topo = []; const resto = []; for (const x of l) ([junto, cabe('g', 300), ...x.t.map((t) => cabe(t, 100)), cabe(x.e, 10)].some(Boolean) || (x.x.f.shiny && Number(x.x.f.potencia) >= 5) ? topo : resto).push(x);
+    const topo = []; const resto = []; for (const x of l) ([junto, cabe('g', 300), ...x.t.map((t) => cabe(t, 100)), cabe(x.e, 10)].some(Boolean) ? topo : resto).push(x);
     const cabem = MAX_SITE - topo.length; const vao = resto.length <= cabem ? resto : resto.map((x) => [aVenda(x.x) ? 0 : Number(x.x.f.potencia) >= 5 ? 1 : 2, x]).sort((a, b) => a[0] - b[0]).slice(0, cabem).map((x) => x[1]);
     const em = l.reduce((m, x) => Math.max(m, x.x.em), 0); const jaTem = { nomes: {}, figs: {} };
     const monta = (lista) => {
@@ -329,7 +326,7 @@ class Ranking {
       return { nomes, figs, col: Object.fromEntries(['e', 'd', 'n', 'o', 'w', 'p', 's', 'r', 'i', 'q', 'v', 'u', 'a', 'j', 'h'].map((k) => [k, linhas.map((x) => x[k])])) };
     };
     const { totais = {}, feitas = {} } = this.guarda.get().varredura ?? {};
-    const dados = { versao: 3, em, rmt: this.guarda.get().rmt ?? null, listas: { shiny: totais.shiny ?? 0, p5: totais.p5 ?? 0, feitas }, ref: this.referencia(), certo, todos: vao.length, ...monta(topo) };
+    const dados = { versao: 3, em, rmt: this.guarda.get().rmt ?? null, listas: { shiny: totais.shiny ?? 0, p5: totais.p5 ?? 0, feitas }, todos: vao.length, ...monta(topo) };
     return { dados, todos: { versao: 3, em, ...monta(vao) } };
   }
   todosAnuncios() { return Object.values(this.guarda.get().p).filter((x) => x.a && Date.now() - x.em < ANUNCIO_VALE && temIvs(x.f)).map((x) => ({ f: x.f, preco: x.a.preco, moeda: x.a.moeda })); }
@@ -339,7 +336,7 @@ class Ranking {
     return this.idxAnuncios.m.get(Number(e)) ?? [];
   }
   achar(k) { const x = this.guarda.get().p[k]; return x ? { k, ficha: { ...x.f, nome: nomeDe(x.f.speciesId) }, dono: x.d, em: x.em, anuncio: x.a && Date.now() - x.em < ANUNCIO_VALE ? x.a : null, meu: this.meus().some((n) => String(n).toLowerCase() === String(x.d).toLowerCase()) } : null; }
-  doDono(nick) { const n = String(nick).toLowerCase(); return Object.entries(this.guarda.get().p).filter(([, x]) => String(x.d).toLowerCase() === n).map(([k, x]) => ({ k, especie: x.f.speciesId, nome: nomeDe(x.f.speciesId), shiny: !!x.f.shiny, potencia: Number(x.f.potencia) || null, nivel: x.f.level, nota: J.notaCerta(x.f) ?? x.f.nota ?? null, poder: J.poderDe(x.f), anuncio: x.a && Date.now() - x.em < ANUNCIO_VALE ? x.a : null, em: x.em, posicoes: this.posicoes(x.f, k) })).sort((a, b) => (b.poder ?? 0) - (a.poder ?? 0)); }
+  doDono(nick) { const n = String(nick).toLowerCase(); return Object.entries(this.guarda.get().p).filter(([, x]) => String(x.d).toLowerCase() === n).map(([k, x]) => ({ k, especie: x.f.speciesId, nome: nomeDe(x.f.speciesId), shiny: !!x.f.shiny, potencia: Number(x.f.potencia) || null, nivel: x.f.level, nota: J.notaCerta(x.f) ?? x.f.nota ?? null, poder: J.poderDe(x.f), geral: G.notaGeral(x.f), anuncio: x.a && Date.now() - x.em < ANUNCIO_VALE ? x.a : null, em: x.em, posicoes: this.posicoes(x.f, k) })).sort((a, b) => (b.geral ?? 0) - (a.geral ?? 0)); }
 }
 
 module.exports = { Ranking, PASSO, VALE_POS, compacta, temIvs };

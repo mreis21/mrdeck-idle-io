@@ -98,7 +98,7 @@ class Mundo {
       }
       case 'ranking.pedir': {
         const s = this.servidor ?? [];
-        const linhas = m.aba === 'poder' ? [...s].sort((a, b) => b.poder - a.poder).slice(0, 100).map((p, i) => ({ rank: i + 1, nick: p.dono, speciesId: p.speciesId, nome: p.nome, level: p.level, valor: p.poder, looktype: 1 }))
+        const linhas = m.aba === 'poder' ? [...s].sort((a, b) => b.poder - a.poder).slice(0, 50).map((p, i) => ({ rank: i + 1, nick: p.dono, speciesId: p.speciesId, nome: p.nome, level: p.level, valor: p.poder, looktype: 1 }))
           : [...new Set(s.map((p) => p.dono))].map((nick, i) => ({ rank: i + 1, nick, level: 14000 - i * 300, valor: m.aba === 'elo' ? 9000 - i * 70 : 1e12, ...(m.aba === 'elo' ? { tierId: 'challenger' } : {}) }));
         return r({ t: 'ranking', aba: m.aba, linhas });
       }
