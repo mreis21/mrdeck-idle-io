@@ -74,7 +74,7 @@ function iniciar(m) {
     contas: () => contas.visiveis().filter((c) => contas.viva(c.id).conectada).map((c) => { const v = contas.viva(c.id); return { id: c.id, nome: c.nome, nivel: v.estado.level ?? null, gold: v.estado.gold ?? 0, orbs: v.estado.orbs ?? 0, time: (pvp.time(v) ?? []).map((x) => x.ficha), assinatura: pvp.assinatura(v) }; }) });
   pvp.on('mudou', atualizar);
   precos.on('mudou', atualizar);
-  setInterval(() => { vendas.salvar(); historico.salvar(); }, 20e3);
+  setInterval(() => { vendas.salvar(); historico.salvar(); }, 60e3);
   setInterval(atualizar, 15e3);
   setInterval(deHoraEmHora, window.__rapido ? 1500 : 30e3);
   setInterval(() => melhores.vez().catch((e) => console.error('mercado:', e)), window.__rapido ? 1500 : 20e3);
@@ -125,7 +125,7 @@ function novaEscuta(id) {
 // O que você abriu no RMT do jogo
 function doMercado(id, e, m) {
   const c = contas.viva(id);
-  if (m.aba === 'historicoGlobal') { if (vendas.somar(m.linhas)) precos.mudou(); } else if (m.aba === 'historico') { if (historico.somar(id, c.estado.nick, m.linhas, e.regras)) atualizar(); } else if (m.aba === 'vitrine' || m.aba === 'item') {
+  if (m.aba === 'historicoGlobal') { ranking?.vendidos(m.linhas); if (vendas.somar(m.linhas)) precos.mudou(); } else if (m.aba === 'historico') { if (historico.somar(id, c.estado.nick, m.linhas, e.regras)) atualizar(); } else if (m.aba === 'vitrine' || m.aba === 'item') {
     if (ofertas.receber(id, m.linhas, (x) => e.catalogo.get(Number(x)) ?? null)) atualizar();
   } else if (m.aba === 'meus') { anuncios.set(id, (m.linhas ?? []).filter((l) => l.estado === 'aberto')); atualizar(); }
 }
@@ -178,10 +178,16 @@ async function deHoraEmHora() {
 }
 
 // ---- O site do ranking ----
+// Os preços são feitos em pedacinhos: a conta inteira de uma vez travava a tela por alguns segundos
+const respiro = () => new Promise((ok) => setTimeout(ok, 0));
 async function textoDoSite() {
-  const quais = () => Object.entries(JSON.parse(JSON.stringify(ranking.paraSite(() => null))).figs).map(([k]) => ({ id: parseInt(k, 10), shiny: k.endsWith('s') }));
-  await figuras.completar(quais()).catch((e) => console.error('figuras:', e.message));
-  return JSON.stringify(ranking.paraSite((f) => (vendas.total() ? precosGuardados({ ...f, id: f.id ?? `${f.speciesId}|${f.level}` }) : null), (e, s) => figuras.de(e, s)));
+  const fichas = []; const { figs } = ranking.paraSite((f) => { fichas.push(f); return null; }); await figuras.completar(Object.keys(figs).map((k) => ({ id: parseInt(k, 10), shiny: k.endsWith('s') }))).catch((e) => console.error('figuras:', e.message));
+  const valor = new Map(); const tem = vendas.total(); if (tem) { precos.modelos(); for (const [i, f] of fichas.entries()) { valor.set(f, precos.precosDe(f)); if (i % 15 === 14) await respiro(); } }
+  return JSON.stringify(ranking.paraSite((f) => valor.get(f) ?? (tem ? precos.precosDe(f) : null), (e, q) => figuras.de(e, q)));
+}
+async function enviarSite() {
+  const texto = await textoDoSite(); await new Promise((ok, falha) => { const t = setTimeout(() => site.espera?.({ erro: 'O envio demorou demais.' }), 120e3); site.espera = (r) => { clearTimeout(t); site.espera = null; if (r.erro) falha(new Error(r.erro)); else ok(); }; mandar({ para: 'site', texto }); });
+  site.em = Date.now();
 }
 // Com o envio ligado: o RMT de 30 em 30 minutos, o geral a cada 3 horas e tudo uma vez por dia. Quem envia é o programa; aqui só se monta o texto.
 const MEIA_HORA = 30 * 60e3;
@@ -191,11 +197,11 @@ async function vezDoSite() {
   site.indo = true; site.pedido = false; site.erro = null; atualizar();
   try {
     const c = cfg.get(); const tudo = !window.__rapido && Date.now() - (c.siteEm ?? 0) > 22 * 3600e3;
-    if (!await ranking.lerTudo({ tipos: TIPOS_JOGO, soRmt: !tudo })) return; precos.mudou(); cfg.mudar((x) => { x.siteRmt = Date.now(); if (tudo) x.siteEm = x.siteGeral = Date.now(); });
+    if (!await ranking.lerTudo({ tipos: TIPOS_JOGO, soRmt: !tudo, cheia: tudo ? null : false })) return; precos.mudou(); cfg.mudar((x) => { x.siteRmt = Date.now(); if (tudo) x.siteEm = x.siteGeral = Date.now(); });
     if (!tudo && !window.__rapido && Date.now() - (c.siteGeral ?? 0) > 3 * 3600e3) { await ranking.lerAte(ranking.limpo({}), 0, 100, () => consultas.folga(30)); cfg.mudar((x) => { x.siteGeral = Date.now(); }); }
-    const texto = await textoDoSite(); await new Promise((ok, falha) => { site.espera = (r) => { clearTimeout(t); site.espera = null; if (r.erro) falha(new Error(r.erro)); else ok(); }; const t = setTimeout(() => site.espera?.({ erro: 'O envio demorou demais.' }), 120e3); mandar({ para: 'site', texto }); });
-    site.em = Date.now();
-  } catch (e) { site.erro = e.message; site.em = Date.now() - MEIA_HORA + 5 * 60e3; } finally { site.indo = false; atualizar(); }
+    await enviarSite(); // primeiro vai o que é novo; a volta cheia demora mais e vai depois
+    if (ranking.faltaCheia()) { if (!await ranking.lerTudo({ tipos: TIPOS_JOGO, soRmt: true, cheia: true })) return; precos.mudou(); await enviarSite(); }
+  } catch (e) { site.erro = e.message; site.em = Math.max(site.em ?? 0, Date.now() - MEIA_HORA + 5 * 60e3); } finally { site.indo = false; atualizar(); }
 }
 
 // ---- O que cada tela recebe ----
@@ -294,7 +300,7 @@ const planoGuardado = (f) => daFicha(f, 'plano', Planos.plano);
 // O preço em coins, para somar e ordenar coins e gemas juntos
 const valorEmCoins = (p) => (!p?.melhor ? -1 : p.melhor === 'orb' ? p.orb.justo * (precos.cambio() ?? 1e6) : p.gold.justo);
 const precoMedio = (f) => { const p = precosGuardados(f); if (!p?.melhor) return null; const v = p[p.melhor].justo; return p.melhor === 'orb' ? `${v.toLocaleString('pt-BR')} gemas` : `${v.toLocaleString('pt-BR')} coins`; };
-let recontar = null; const chegaramVendas = (l) => { const n = vendas.somar(l); if (n) { clearTimeout(recontar); recontar = setTimeout(() => precos.mudou(), 4000); } return n; };
+let recontar = null; const chegaramVendas = (l) => { const n = vendas.somar(l); ranking?.vendidos(l); if (n) { clearTimeout(recontar); recontar = setTimeout(() => precos.mudou(), 4000); } return n; };
 const precosGuardados = (f) => (vendas.total() ? daFicha(f, 'preco', (y) => precos.precosDe(y)) : null);
 
 // ---- Pedidos da tela ----

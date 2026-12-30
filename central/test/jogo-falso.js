@@ -51,7 +51,7 @@ class Mundo {
     const r = (o) => c.mandar(o);
     const ev = (...e) => r({ t: 'batalha', ev: e });
     switch (m.t) {
-      case 'market.listar': if (this.servidor && m.criterios) { const l = this.registro(m, (p) => p.anuncio && (!m.moeda || p.anuncio.moeda === m.moeda) && (!m.precoMax || p.anuncio.preco <= Number(m.precoMax)) && (!m.elementos?.length || m.elementos.some((t) => TIPO(p).includes(t)))); return r({ t: 'market', aba: 'vitrine', total: l.length, pagina: m.pagina, porPagina: 24, linhas: l.slice(m.pagina * 24, m.pagina * 24 + 24).map(({ dono, anuncio, ...f }) => ({ id: anuncio.id, tipo: 'pokemon', pokemonId: f.id, ficha: f, preco: anuncio.preco, moeda: anuncio.moeda, vendedor: dono, estado: 'aberto', qtd: 1 })) }); }
+      case 'market.listar': if (this.servidor && m.criterios) { const l = this.registro(m, (p) => p.anuncio && (!m.soShiny || p.shiny) && (!m.soP5 || p.potencia >= 5) && (!m.moeda || p.anuncio.moeda === m.moeda) && (!m.precoMax || p.anuncio.preco <= Number(m.precoMax)) && (!m.elementos?.length || m.elementos.some((t) => TIPO(p).includes(t)))); return r({ t: 'market', aba: 'vitrine', total: l.length, pagina: m.pagina, porPagina: 24, linhas: l.slice(m.pagina * 24, m.pagina * 24 + 24).map(({ dono, anuncio, ...f }) => ({ id: anuncio.id, tipo: 'pokemon', pokemonId: f.id, ficha: f, preco: anuncio.preco, moeda: anuncio.moeda, vendedor: dono, estado: 'aberto', qtd: 1 })) }); }
       return r({ t: 'market', aba: 'vitrine', total: 3, pagina: m.pagina, porPagina: 24, linhas: m.pagina ? [] : this.ofertas.filter((o) => o.estado === 'aberto' && (!m.moeda || o.moeda === m.moeda) && (!m.especieId || o.ficha.speciesId === m.especieId)) });
       case 'market.historicoGlobal': { const nomeF = (l) => String(l.ficha?.nome ?? l.descricao ?? '').toLowerCase(); const q = m.tipo === 'item' ? this.vendasItens : this.vendasGerais.filter((l) => (!m.soShiny || l.ficha?.shiny) && (!m.soP5 || l.ficha?.potencia >= 5) && (!m.moeda || l.moeda === m.moeda) && (!m.busca || (m.busca[0] === '#' ? Number(m.busca.slice(1)) === l.pokemonId : nomeF(l).includes(m.busca.toLowerCase())))); if (m.ordem === 'caros') q.sort((a, b) => b.bruto - a.bruto); (this.consultasDeVendas ??= []).push(m); const l = q.slice(m.pagina * 30, m.pagina * 30 + 30); return r({ t: 'market', aba: 'historicoGlobal', seq, linhas: l, temMais: l.length === 30 }); }
       case 'market.historico': return r({ t: 'market', aba: 'historico', seq, linhas: c.vendas, temMais: false });
@@ -161,7 +161,7 @@ class Mundo {
     this.saldo(c, { pokemons, casa: c.casa, automation: { ...c.extra, pvpAutoFila: c.auto, autoBall: true } });
   }
   registro(m, serve) {
-    const v = { nivel: (p) => p.level, nota: (p) => p.nota, qualidade: (p) => p.quality }[m.criterios?.[0]] ?? ((p) => -p.id); const b = String(m.busca ?? '').toLowerCase();
+    const v = { nivel: (p) => p.level, nota: (p) => p.nota, qualidade: (p) => p.quality }[m.criterios?.[0]] ?? ((p) => (m.t === 'market.listar' ? p.anuncio?.id ?? 0 : -p.id)); const b = String(m.busca ?? '').toLowerCase();
     return (this.servidor ?? []).filter((p) => p.nome.toLowerCase().includes(b) && serve(p)).sort((a, x) => v(x) - v(a));
   }
   // O servidor inteiro: muitos donos, com P5, Shiny e comuns, alguns à venda

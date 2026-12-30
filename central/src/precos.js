@@ -8,6 +8,7 @@ const N = require('./nucleo-mercado');
 const A = require('./nucleo-analise');
 const P = require('./nucleo-preco');
 const R = require('./nucleo-raros');
+const MODELO_VALE = 2 * 3600e3;
 const J = require('./nota-jogo');
 const { avaliarIvs, arranjo } = require('./nucleo-ficha');
 const { nomeDe, especieDe, STATS } = require('./motor-pvp');
@@ -47,17 +48,21 @@ class Precos extends EventEmitter {
     this.vendas.salvar(); this.historico.salvar();
     return { lidas: r.lidas, novas, minhas, leilao: r.leilao, puladas: r.puladas, desconhecidos: r.desconhecidos, de: r.de, ate: r.ate };
   }
-  mudou() { this.versao++; this.cacheModelos = null; this.cacheAnalise = null; this.cacheCambio = null; this.cacheOport = null; this.cacheItens = null; this.emit('mudou'); }
+  // Vendas ou anúncios novos: os vizinhos de cada preço entram na hora. O modelo do mercado inteiro, que é pesado e quase não se mexe com
+  // algumas vendas a mais, só é refeito de 2 em 2 horas ou quando as vendas crescem 3%; o dos raros, que são poucos, é refeito sempre.
+  mudou(tudo = false) { this.versao++; const m = this.cacheModelos; if (tudo || !m || Date.now() - m.feito > MODELO_VALE || this.vendas.total() > m.vendas * 1.03 || this.vendas.total() < m.vendas) this.cacheModelos = null; else m.raros = null; this.cacheAnalise = null; this.cacheCambio = null; this.cacheOport = null; this.cacheItens = null; this.emit('mudou'); }
 
   cambio() { return (this.cacheCambio ??= { v: N.cambio(this.vendas.itens) }).v; }
   // "Agora" para as contas de preço: com a planilha parada, a venda de ontem ainda é a mais nova que se conhece
   agora() { const p = this.vendas.periodo(); return Math.min(Date.now(), Math.max(p.ate ?? 0, p.itensAte ?? 0) + HORA) || Date.now(); }
   modelos() {
-    if (this.cacheModelos) return this.cacheModelos;
+    if (this.cacheModelos?.raros) return this.cacheModelos;
     const todas = [...this.vendas.porEspecie.values()].flat();
     const agora = this.agora();
     for (const v of todas) if (v.iv && v.i === undefined) v.i = arranjo({ speciesId: v.e, level: v.l, quality: v.q, potencia: v.p, shiny: !!v.s, ivs: objeto(v.iv.split('.')) }) ?? 0;
-    return (this.cacheModelos = { gold: P.ajustar(todas, 'gold', agora), orb: P.ajustar(todas, 'orb', agora), raros: R.ajustar(todas, agora, (this.todosAnuncios?.() ?? []).filter((a) => a.f?.ivs && (a.f.shiny || a.f.potencia >= 5)).map((a) => ({ ...comIvs(a.f), m: a.moeda, v: a.preco, em: agora }))) });
+    const raros = R.ajustar(todas, agora, (this.todosAnuncios?.() ?? []).filter((a) => a.f?.ivs && (a.f.shiny || a.f.potencia >= 5)).map((a) => ({ ...comIvs(a.f), m: a.moeda, v: a.preco, em: agora })));
+    if (this.cacheModelos) { this.cacheModelos.raros = raros; return this.cacheModelos; }
+    return (this.cacheModelos = { gold: P.ajustar(todas, 'gold', agora), orb: P.ajustar(todas, 'orb', agora), raros, feito: Date.now(), vendas: this.vendas.total() });
   }
   // Shiny tem conta própria. No P5 em gemas a conta própria e a do mercado inteiro erram para lados diferentes: a média das duas foi a que menos errou.
   estimar(alvo, moeda, vendas, agora) {

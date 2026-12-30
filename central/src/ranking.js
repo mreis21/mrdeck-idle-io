@@ -9,14 +9,18 @@ const { pesosDosIvs } = require('./nucleo-ficha');
 const { comumDe } = require('./figuras');
 
 const PASSO = 30;
-const MAX_GUARDADOS = 6000;
-const ANUNCIO_VALE = 20 * 60e3;
+const MAX_GUARDADOS = 8000;
+const CHEIA_VALE = 3 * 3600e3;
+const ANUNCIO_VALE = CHEIA_VALE + 3600e3; // o anúncio vale até a próxima volta cheia; se for vendido antes, sai pela Tabela de preços
 const SESSAO_VALE = 10 * 60e3;
 const VALE_POS = 48 * 3600e3; // depois disso o nível dos outros já mudou demais para dizer a posição
 const MAX_PAGINAS = 12;
-const PAGINAS_RMT = 90; // 24 por página
+// 24 por página. O primeiro grupo de cada volta é o que mais importa
+const RMT_CHEIA = [{ nome: 'shiny', soShiny: true, por: 'nivel', paginas: 90 }, { nome: 'p5', soP5: true, por: 'nivel', paginas: 60 }, { nome: 'total', por: 'nivel', paginas: 40 }, { nome: 'total', por: 'nota', paginas: 12 }];
+const RMT_LEVE = [{ nome: 'shiny', soShiny: true, paginas: 10 }, { nome: 'p5', soP5: true, paginas: 8 }, { nome: 'total', paginas: 5 }];
 const REF = 96900; // o 10º mais forte em 29/12/2026, até o geral ser lido pela primeira vez
 const CAMPOS = ['id', 'speciesId', 'level', 'quality', 'potencia', 'shiny', 'nota', 'poder', 'ivs', 'refino', 'refinoTotal', 'tmElemental', 'tmFisico', 'tmAoe', 'zmoveInicial', 'desmoralizado'];
+const tres = (v) => { const k = 10 ** Math.max(0, Math.floor(Math.log10(Math.max(1, v))) - 2); return Math.round(v / k) * k; }; // três algarismos bastam para um valor estimado
 const temIvs = (f) => !!f?.ivs && STATS.every((k) => Number(f.ivs[k]) >= 1);
 const compacta = (f) => { const o = {}; for (const k of CAMPOS) if (f[k] !== undefined && f[k] !== null && f[k] !== false) o[k] = f[k]; o.speciesId = Number(f.speciesId); o.level = Number(f.level); return o; };
 const chaveDe = (f, dono) => (f.id ? `i${f.id}` : `${String(dono).toLowerCase()}|${f.speciesId}|${f.level}`);
@@ -146,22 +150,25 @@ class Ranking {
   }
   enxugar() {
     const d = this.guarda.get().p; const ks = Object.keys(d); if (ks.length <= MAX_GUARDADOS) return;
-    const agora = Date.now(); const velho = (x) => agora - x.em >= VALE_POS; const g = this.guarda.get();
-    // primeiro os que já não contam para posição; se ainda sobrar, os mais fracos, e daí para baixo a posição deixa de ser certa
-    for (const k of ks.sort((a, b) => velho(d[b]) - velho(d[a]) || (J.poderDe(d[a].f) ?? 0) - (J.poderDe(d[b].f) ?? 0)).slice(0, ks.length - MAX_GUARDADOS * 0.9)) { if (!velho(d[k])) g.fora = { poder: Math.max(J.poderDe(d[k].f) ?? 0, agora - (g.fora?.em ?? 0) < VALE_POS ? g.fora.poder : 0), em: agora }; delete d[k]; }
+    const agora = Date.now(); const velho = (x) => agora - x.em >= VALE_POS; const g = this.guarda.get(); const peso = (x) => (velho(x) ? 2 : x.a && agora - x.em < ANUNCIO_VALE ? 0 : 1);
+    // primeiro os que já não contam para posição; depois os mais fracos fora do RMT, e daí para baixo a posição deixa de ser certa
+    for (const k of ks.sort((a, b) => peso(d[b]) - peso(d[a]) || (J.poderDe(d[a].f) ?? 0) - (J.poderDe(d[b].f) ?? 0)).slice(0, ks.length - MAX_GUARDADOS * 0.9)) { if (!velho(d[k])) g.fora = { poder: Math.max(J.poderDe(d[k].f) ?? 0, agora - (g.fora?.em ?? 0) < VALE_POS ? g.fora.poder : 0), em: agora }; delete d[k]; }
   }
-  // ---- Posições: geral, por tipo e por Pokémon, entre todos os que o jogo mostra (P5, Shiny, à venda e os 100 do Pokémon Forte) ----
+  // ---- Posições: geral, por tipo e por Pokémon, entre todos os que o jogo mostra (P5, Shiny, à venda e os 50 do Pokémon Forte) ----
   // Até que nível cada lista foi lida para este recorte. Uma leitura geral também vale para um tipo ou uma espécie.
-  lidos({ tipo = null, especie = null } = {}) {
+  lidos({ tipo = null, especie = null } = {}, desde = 0) {
     const agora = Date.now(); const c = this.guarda.get().c ?? {}; const ts = especie ? especieDe(especie).t : tipo ? [tipo] : []; const nome = especie ? baixo(nomeDe(especie)) : null; const n = { p5: Infinity, shiny: Infinity, rmt: Infinity, forte: Infinity };
-    for (const [k, l] of Object.entries(c)) { const [lista, t, b] = k.split('|'); if (!(lista in n) || (t && !ts.includes(t)) || (b && !(nome && nome.includes(b)))) continue; for (const x of l) if (agora - x.em < VALE_POS) n[lista] = Math.min(n[lista], x.n); }
+    for (const [k, l] of Object.entries(c)) { const [lista, t, b] = k.split('|'); if (!(lista in n) || (t && !ts.includes(t)) || (b && !(nome && nome.includes(b)))) continue; for (const x of l) if (agora - x.em < VALE_POS && x.em > desde) n[lista] = Math.min(n[lista], x.n); }
     return n;
   }
   // Acima deste poder não falta ninguém: a posição é certa
   certezaDe(escopo = {}) {
     const n = this.lidos(escopo); const serve = (e) => (escopo.especie ? especieDe(e).id === especieDe(escopo.especie).id : !escopo.tipo || especieDe(e).t.includes(escopo.tipo));
-    // o Pokémon Forte traz os 100 maiores do servidor inteiro, comuns também: acima do último dele não falta ninguém, de tipo nenhum
-    const { fora } = this.guarda.get(); const listas = Math.max(fora && Date.now() - fora.em < VALE_POS ? fora.poder + 1 : 0, ...['p5', 'shiny', 'rmt'].map((l) => (n[l] === Infinity ? Infinity : this.tetoDa(l, n, 'todos', serve)))); return Math.min(listas, n.forte);
+    // o Pokémon Forte traz os 50 maiores do servidor inteiro, comuns também: acima do último dele não falta ninguém, de tipo nenhum
+    const ate = (m) => Math.max(...['p5', 'shiny', 'rmt'].map((l) => (m[l] === Infinity ? Infinity : this.tetoDa(l, m, 'todos', serve))));
+    // quem foi esquecido por falta de espaço pode estar abaixo de fora.poder; o que foi lido depois disso já trouxe todos de volta
+    const { fora } = this.guarda.get(); if (!fora || Date.now() - fora.em >= VALE_POS) return Math.min(ate(n), n.forte);
+    return Math.min(Math.max(fora.poder + 1, ate(n)), ate(this.lidos(escopo, fora.em)), n.forte);
   }
   // Os que valem para posição, do maior poder para o menor. Refeito só quando a lista muda.
   ordenados() {
@@ -199,14 +206,14 @@ class Ranking {
     s.pronta = true; s.novo = false; this.sumiram(s); this.enxugar(); this.guarda.set(this.guarda.get()); this.mudou();
   }
   // ---- Leitura completa, para o site: o geral, os 18 tipos e os Pokémons que mais aparecem. Devagar, deixando folga para você. ----
-  async lerTudo({ tipos, porEspecie = 40, soRmt = false }) {
+  async lerTudo({ tipos, porEspecie = 40, soRmt = false, cheia = null }) {
     if (this.leitura) throw new Error('A leitura já está em andamento.');
     const j = (this.leitura = { feito: 0, total: soRmt ? 1 : 2 + tipos.length + porEspecie, o: 'geral', parar: false }); this.mudou();
     try {
       const passo = async () => { if (!j.parar) await this.consultas.folga?.(20, () => j.parar); if (j.parar) throw Object.assign(new Error('parou'), { parou: true }); };
       // uma janela aberta no jogo ou uma queda não perde o que já foi lido: espera e tenta de novo
       const anda = async (o, f, alvo) => { j.o = o; this.mudou(); for (let vez = 1; ; vez++) { try { await this.lerAte(this.limpo(f), 0, alvo, passo); break; } catch (e) { if (e.parou || vez >= 6) throw e; j.aviso = e.message; this.mudou(); for (let i = 0; i < 20; i++) { if (j.parar) break; await new Promise((ok) => setTimeout(ok, this.pausa ?? 1000)); } } } j.aviso = null; j.feito++; };
-      j.o = 'rmt'; this.mudou(); await this.lerRmt(() => j.parar); j.feito++; if (j.parar) return false; if (soRmt) return true;
+      j.o = 'rmt'; this.mudou(); await this.lerRmt(() => j.parar, { cheia }); j.feito++; if (j.parar) return false; if (soRmt) return true;
       await anda('geral', {}, 100);
       for (const t of tipos) await anda(t, { tipo: t }, PASSO);
       const conta = new Map(); for (const x of this.ordenados().l) conta.set(x.e, (conta.get(x.e) ?? 0) + 1);
@@ -216,41 +223,59 @@ class Ranking {
     } catch (e) { if (e.parou) return false; throw e; } finally { this.leitura = null; this.mudou(); }
   }
   top5De(e) { const l = this.ordenados().l.filter((x) => x.e === e); const c = this.certo({ especie: e }); return { total: l.length, certos: l.filter((x) => x.poder >= c).length }; }
-  // ---- O RMT inteiro, do nível mais alto para o mais baixo. Quem não aparece mais saiu da venda. ----
-  async lerRmt(parar = () => false) {
+  // ---- O RMT que interessa. São mais de 17 mil anúncios, 24 por página: ler tudo pesaria no servidor e no computador.
+  // A volta cheia lê todos os shiny, todos os P5 e os comuns de nível e nota mais altos; quem não aparece mais nesses grupos saiu da venda.
+  // Entre uma e outra, a volta leve lê só os anúncios novos, até chegar nos que já conhecia. Quem é vendido sai pela Tabela de preços. ----
+  async lerRmt(parar = () => false, { cheia = null } = {}) {
     if (this.lendoRmt) return null; this.lendoRmt = true;
     try {
-      const em = Date.now(); let vistos = 0; let total = 0; let fim = false; let ultimo = null;
-      for (let pag = 0; pag < PAGINAS_RMT && !fim; pag++) {
-        await this.consultas.folga?.(30, parar); if (parar()) return null;
-        const r = await this.consultas.lista({ lista: 'rmt', busca: '', tipos: [], soAVenda: false, ordem: 'recentes', criterios: ['nivel'], pagina: pag }, true);
-        for (const y of r.linhas) this.ver(y, y.dono, { anuncio: y.anuncio, lista: 'rmt' }); const v = r.linhas.filter((y) => y.anuncio); if (v.length) this.aoVender(v);
-        vistos += r.linhas.length; total = r.total || total; fim = !r.linhas.length || r.linhas.length < r.porPagina || (pag + 1) * r.porPagina >= r.total; if (r.linhas.length) ultimo = Math.min(...r.linhas.map((y) => Number(y.level) || 0));
-        if (this.leitura) this.leitura.rmt = [vistos, Math.max(total, vistos)];
-        if (pag % 5 === 4 || !pag) this.mudou();
+      const em = Date.now(); const toda = cheia ?? this.faltaCheia(); const antes = this.guarda.get().rmt ?? {}; const info = { ...antes, em, toda, vistos: 0 }; let esperado = 0; let completo = true;
+      for (const g of toda ? RMT_CHEIA : RMT_LEVE) {
+        let fim = false; let ultimo = null; let total = 0; const serve = (f) => (!g.soShiny || !!f.shiny) && (!g.soP5 || Number(f.potencia) >= 5);
+        for (let pag = 0; pag < g.paginas && !fim; pag++) {
+          await this.consultas.folga?.(30, parar); if (parar()) return null;
+          const r = await this.consultas.lista({ lista: 'rmt', busca: '', tipos: [], soAVenda: false, ordem: 'recentes', criterios: g.por ? [g.por] : [], ...(g.soShiny ? { soShiny: true } : {}), ...(g.soP5 ? { soP5: true } : {}), pagina: pag }, true);
+          const v = r.linhas.filter((y) => y.anuncio); const novos = v.filter((y) => { const x = this.guarda.get().p[chaveDe(y, y.dono)]; return !x?.a || x.a.id !== y.anuncio.id || x.a.preco !== y.anuncio.preco; }).length;
+          for (const y of r.linhas) this.ver(y, y.dono, { anuncio: y.anuncio, lista: 'rmt' }); if (v.length) this.aoVender(v);
+          total = r.total || total; if (!pag) { esperado += Math.min(total, g.paginas * 24); info[g.nome] = total; }
+          info.vistos += r.linhas.length; fim = !r.linhas.length || r.linhas.length < r.porPagina || (pag + 1) * r.porPagina >= r.total; if (g.por === 'nivel' && r.linhas.length) ultimo = Math.min(...r.linhas.map((y) => Number(y.level) || 0));
+          if (this.leitura) this.leitura.rmt = [info.vistos, Math.max(esperado, info.vistos)]; if (pag % 5 === 4 || !pag) this.mudou();
+          if (!toda && !novos) break;
+        }
+        if (!toda || g.por !== 'nivel') continue;
+        if (!g.soShiny && !g.soP5) this.leu('rmt||', fim ? 0 : ultimo ?? Infinity, em); else if (!fim) completo = false;
+        for (const x of Object.values(this.guarda.get().p)) if (x.a && x.em < em && serve(x.f) && (fim || x.f.level > ultimo)) this.saiu(x);
       }
-      this.leu('rmt||', fim ? 0 : ultimo ?? Infinity, em);
-      for (const x of Object.values(this.guarda.get().p)) if (x.a && x.em < em && (fim || x.f.level > ultimo)) { delete x.a; if (x.l?.every((q) => q === 'rmt')) x.saiu = true; }
       const d = this.guarda.get().p; for (const k of Object.keys(d)) if (d[k].saiu) delete d[k]; // só era conhecido pelo anúncio
-      this.guarda.get().rmt = { em, total, vistos, inteiro: fim }; this.enxugar(); this.guarda.set(this.guarda.get()); this.mudou();
-      return { vistos, total, inteiro: fim };
+      this.guarda.get().rmt = { ...info, ...(toda ? { cheia: em, inteiro: completo } : {}) }; this.enxugar(); this.guarda.set(this.guarda.get()); this.mudou();
+      return this.guarda.get().rmt;
     } finally { this.lendoRmt = false; }
+  }
+  faltaCheia() { return !(Date.now() - (this.guarda.get().rmt?.cheia ?? 0) < CHEIA_VALE); }
+  saiu(x) { delete x.a; if (x.l?.every((q) => q === 'rmt')) x.saiu = true; }
+  // Vendas novas da Tabela de preços: quem foi vendido depois de visto não está mais no RMT
+  vendidos(linhas) {
+    const d = this.guarda.get().p; let n = 0;
+    for (const l of linhas) { const k = `i${l?.pokemonId}`; const x = l?.pokemonId ? d[k] : null; if (!x?.a || !(Number(l.em) > x.em)) continue; this.saiu(x); if (x.saiu) delete d[k]; n++; }
+    if (n) { this.guarda.set(this.guarda.get()); this.mudou(); } return n;
   }
   // O que vai para o site: cada Pokémon com dono, números e preço, e até onde cada ranking é certo
   paraSite(preco, figura = () => null) {
     const { l } = this.ordenados(); const certo = { g: Math.min(300, l.filter((x) => x.poder >= this.certo({})).length), t: {}, e: {} };
     for (const t of new Set(l.flatMap((x) => x.t))) certo.t[t] = Math.min(100, l.filter((x) => x.t.includes(t) && x.poder >= this.certo({ tipo: t })).length);
     for (const e of new Set(l.map((x) => x.e))) certo.e[e] = Math.min(30, this.top5De(e).certos);
-    const agora = Date.now(); const aVenda = (x) => x.a && agora - x.em < 24 * 3600e3; const conta = {}; const cabe = (k, n) => (conta[k] = (conta[k] ?? 0) + 1) <= n;
-    // vai quem aparece em algum ranking do site (300 no geral, 100 por tipo e 30 por Pokémon) e quem foi visto à venda nas últimas 24 horas
+    const agora = Date.now(); const aVenda = (x) => x.a && agora - x.em < ANUNCIO_VALE; const conta = {}; const cabe = (k, n) => (conta[k] = (conta[k] ?? 0) + 1) <= n;
+    // vai quem aparece em algum ranking do site (300 no geral, 100 por tipo e 30 por Pokémon) e quem está à venda
     const vao = l.filter((x) => [cabe('g', 300), ...x.t.map((t) => cabe(t, 100)), cabe(x.e, 30)].some(Boolean) || aVenda(x.x));
     const nomes = {}; const figs = {}; const linhas = vao.map(({ x, e, t, poder }) => {
       if (!nomes[e]) { const w = pesosDosIvs(e); const comum = comumDe(e); nomes[e] = [nomeDe(e), t, J.ehMega(e) ? 2 : J.caminhos(e).length ? 1 : 0, J.familia(comum)[0] ?? comum, w?.pesos ?? null, w?.especial ? 1 : 0, especieDe(e).b.slice(0, 6), J.quadruplo(e) ? 4 : 1]; }
       const s = x.f.shiny ? 's' : ''; figs[`${e}${s}`] ??= figura(e, !!x.f.shiny); const p = temIvs(x.f) ? preco(x.f) : null; const m = p?.melhor; const nota = J.notaCerta(x.f);
-      return { e, g: this.geral(poder), d: x.d, n: x.f.level, o: nota === null ? null : Math.round(nota * 1000) / 1000, w: poder, ...(x.f.potencia ? { p: x.f.potencia } : {}), ...(x.f.shiny ? { s: 1 } : {}), ...(temIvs(x.f) ? { i: STATS.map((q) => Number(x.f.ivs[q])), q: x.f.quality } : {}), ...(x.f.refinoTotal ? { r: x.f.refinoTotal } : {}),
-        ...(m ? { v: [m === 'orb' ? 1 : 0, p[m].justo, p[m].baixo, p[m].alto, p[m].raro ? 2 : p[m].confianca === 'baixa' ? 1 : 0] } : {}), ...(m && p[m].propria ? { u: [p[m].propria.m === 'orb' ? 1 : 0, p[m].propria.v, p[m].propria.dito ? 0 : p[m].propria.em] } : {}), ...(aVenda(x) ? { a: [x.a.moeda === 'orb' ? 1 : 0, x.a.preco, x.em] } : {}), ...(aVenda(x) && p?.[x.a.moeda]?.justo ? { j: [p[x.a.moeda].justo, p[x.a.moeda].confianca === 'baixa' ? 1 : 0] } : {}) };
+      const v = m ? [m === 'orb' ? 1 : 0, tres(p[m].justo), tres(p[m].baixo), tres(p[m].alto), p[m].raro ? 2 : p[m].confianca === 'baixa' ? 1 : 0] : 0; const u = m && p[m].propria ? [p[m].propria.m === 'orb' ? 1 : 0, p[m].propria.v, p[m].propria.dito ? 0 : p[m].propria.em] : 0; const venda = aVenda(x); const naMoeda = venda ? p?.[x.a.moeda] : null;
+      return { e, d: x.d ?? 0, n: x.f.level, o: nota === null ? 0 : Math.round(nota * 1000) / 1000, w: Math.round(poder), p: Number(x.f.potencia) || 0, s: x.f.shiny ? 1 : 0, r: x.f.refinoTotal || 0, i: temIvs(x.f) ? STATS.map((q) => Number(x.f.ivs[q])) : 0, q: temIvs(x.f) ? Math.round(x.f.quality * 1000) / 1000 || 0 : 0, v, u, a: venda ? [x.a.moeda === 'orb' ? 1 : 0, x.a.preco, Math.round(x.em / 60e3) * 60e3] : 0, j: naMoeda?.justo ? [tres(naMoeda.justo), naMoeda.confianca === 'baixa' ? 1 : 0] : 0 };
     });
-    return { versao: 2, em: l.reduce((m, x) => Math.max(m, x.x.em), 0), rmt: this.guarda.get().rmt ?? null, ref: this.referencia(), certo, nomes, figs, linhas };
+    // em colunas pesa bem menos do que repetir o nome de cada campo em milhares de linhas; 0 é "não tem"
+    const col = Object.fromEntries(['e', 'd', 'n', 'o', 'w', 'p', 's', 'r', 'i', 'q', 'v', 'u', 'a', 'j'].map((k) => [k, linhas.map((x) => x[k])]));
+    return { versao: 3, em: l.reduce((m, x) => Math.max(m, x.x.em), 0), rmt: this.guarda.get().rmt ?? null, ref: this.referencia(), certo, nomes, figs, col };
   }
   todosAnuncios() { return Object.values(this.guarda.get().p).filter((x) => x.a && Date.now() - x.em < ANUNCIO_VALE && temIvs(x.f)).map((x) => ({ f: x.f, preco: x.a.preco, moeda: x.a.moeda })); }
   // Os anúncios de uma espécie que estavam no RMT na última leitura

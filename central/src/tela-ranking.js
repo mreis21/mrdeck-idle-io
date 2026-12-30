@@ -76,7 +76,7 @@ function abaFortes() {
         : [ls.length >= 3 && !RK.venda ? [h('.podio', null, ls.slice(0, 3).map((l, i) => lugar(l, `.d${i + 1}`))), h('.lugares', null, ls.slice(3).map((l) => lugar(l)))] : h('.lugares', null, ls.map((l) => lugar(l))),
           r.mais ? h('.linha.centro', null, h('button', { disabled: !r.pronta, onclick: () => { RK.mostrar += 30; desenhar(true); } }, r.pronta ? 'Ver mais 30' : 'Consultando…')) : null]],
     h('details.cartao.explica', null, h('summary', null, 'Como esse ranking é feito'), h('p', null, h('b', null, 'Poder'), ' é nível × 10 × a força de nascimento, a conta do próprio jogo. ', h('b', null, 'Nota'), ' olha só o nascimento: IVs, qualidade, potência e shiny. O número grande da carta é a ', h('b', null, 'nota geral'), ', feita do poder: o 10º mais forte do servidor vale 100, e quem passa de 100 vira carta de lenda.'),
-      h('p', null, 'O jogo tem listas públicas com todos os P5 e todos os Shiny. Um P1 a P4 comum só aparece quando está entre os 100 mais fortes ou quando o dono anuncia no RMT. Os outros o jogo não mostra a ninguém, então não entram aqui.')),
+      h('p', null, 'O jogo tem listas públicas com todos os P5 e todos os Shiny. Um P1 a P4 comum só aparece quando está entre os 50 mais fortes ou quando o dono anuncia no RMT. Os outros o jogo não mostra a ninguém, então não entram aqui.')),
     listaDeEspecies(), quadroDoSite()];
 }
 // O site público com este ranking. Só quem cuida dele vê o preparo dos dados.
