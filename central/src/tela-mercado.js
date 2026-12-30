@@ -93,11 +93,11 @@ function quadroIvs(r) {
   const outro = ataque === 'atk' ? 'spAtk' : 'atk';
   const forte = v.lugar > 2 ? 'bom' : v.lugar < -2 ? 'ruim' : '';
   const maior = Math.max(...Object.values(v.ganho));
-  const nota = (k) => (k === ataque ? 'é o ataque que ele usa' : k === outro && v.parteAtaque >= 99 ? 'ele não usa: IV aqui não ajuda' : v.ganho[k] === maior && maior > 0 ? 'é o que mais falta' : '');
+  const nota = (k) => (k === ataque ? (v.uso[outro] === 2 ? 'ele usa os dois ataques' : 'é o ataque que ele usa') : k === outro && v.uso[k] === 2 ? 'ele usa os dois ataques' : v.uso[k] === 0 ? 'ele quase não usa: IV aqui não ajuda' : v.ganho[k] === maior && maior > 0 ? 'é o que mais falta' : '');
   return h('div', null, h('h2', null, 'IVs no lugar certo?'),
-    h('p', null, h('b', { class: forte }, v.lugar > 2 ? 'Bem colocados. ' : v.lugar < -2 ? 'Mal colocados. ' : 'No meio-termo. '), `Com a mesma soma (${v.total} de 192), ele fica ${Math.abs(v.lugar).toLocaleString('pt-BR')}% mais ${v.lugar >= 0 ? 'forte' : 'fraco'} que a média, e ainda ${v.perda}% abaixo do melhor arranjo possível.`),
+    h('p', null, h('b', { class: forte }, v.lugar > 2 ? 'Bem colocados. ' : v.lugar < -2 ? 'Mal colocados. ' : 'No meio-termo. '), `Com a mesma soma (${v.total} de 192), ele fica ${Math.abs(v.lugar).toLocaleString('pt-BR')}% mais ${v.lugar >= 0 ? 'forte' : 'fraco'} que a média, e ainda ${v.perda}% abaixo do melhor arranjo possível.${v.vira ? ` A conta é a do ${v.vira.nome}, o que ele vai virar.` : ''}`),
     h('.rola', null, h('table', null, h('thead', null, h('tr', null, h('th', null, 'Stat'), h('th.n', null, 'IV'), h('th.n', null, 'No melhor arranjo'), h('th.n', null, 'Se fosse 32'), h('th', null, ''))),
-      h('tbody', null, Object.entries(IVS).map(([k, n]) => h('tr', null, h('td', null, n), h('td.n', null, h('span', { class: k === outro && v.parteAtaque >= 99 ? 'fraco' : v.ivs[k] >= 24 ? 'bom' : v.ivs[k] <= 8 ? 'ruim' : '' }, String(v.ivs[k]))), h('td.n', null, String(v.ideal[k])), h('td.n', null, v.ganho[k] >= 0.1 ? `+${v.ganho[k].toLocaleString('pt-BR')}% de força` : '–'), h('td.fraco', null, nota(k))))))));
+      h('tbody', null, Object.entries(IVS).map(([k, n]) => h('tr', null, h('td', null, n), h('td.n', null, h('b.ivl', { class: `iv-${v.cores[k]}` }, String(v.ivs[k]))), h('td.n', null, String(v.ideal[k])), h('td.n', null, v.ganho[k] >= 0.1 ? `+${v.ganho[k].toLocaleString('pt-BR')}% de força` : '–'), h('td.fraco', null, nota(k))))))));
 }
 function abaPrecificador() {
   const campo = (k, rot, extra = {}) => h('label', null, rot, h('input', { value: ficha[k], ...extra, oninput: (e) => { ficha[k] = e.target.value; }, onkeydown: (e) => { if (e.key === 'Enter') { e.target.blur(); precificar(); } } }));

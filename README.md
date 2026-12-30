@@ -2,7 +2,9 @@
 
 **Ranking, mercado e PvP do [pokeidle.io](https://pokeidle.io) num programa para Windows, com até quatro contas abertas.** Gratuito e de código aberto, feito por Mreis21.
 
-## [⬇ Baixar o instalador (versão 3.9.1, 52 MB)](https://github.com/mreis21/mrdeck-idle-io/raw/instalador/MRdeck-Idle-IO-Instalador-3.9.1.exe)
+No site tem o [ranking do PokeIdle](https://mreis21.github.io/mrdeck-idle-io/) e uma página para cada Pokémon, com [quanto vale e quais IVs importam](https://mreis21.github.io/mrdeck-idle-io/pokemon/).
+
+## [⬇ Baixar o instalador (versão 3.10.0, 52 MB)](https://github.com/mreis21/mrdeck-idle-io/raw/instalador/MRdeck-Idle-IO-Instalador-3.10.0.exe)
 
 ## [Ver o ranking na internet, sem instalar nada](https://mreis21.github.io/mrdeck-idle-io/)
 
@@ -13,7 +15,7 @@
 ## O que ele faz
 
 ### Ranking
-- Os Pokémons mais fortes do servidor em cartas, com o dono, a nota geral de 0 a 100, o valor estimado e o preço no RMT.
+- Os Pokémons mais fortes do servidor em cartas, com o dono, a nota geral (acima de 100 é Lenda), os IVs que cada um usa, o valor estimado e o preço no RMT.
 - Posição no geral, por tipo e por espécie, com coroa, medalhas e selo Top 5. Posição que ainda não dá para garantir aparece marcada.
 - O que mais se usa no PvP, quem ganha de quem, e a página de cada treinador.
 
@@ -36,13 +38,13 @@
 
 ## Instalar
 
-1. [Baixe o instalador](https://github.com/mreis21/mrdeck-idle-io/raw/instalador/MRdeck-Idle-IO-Instalador-3.9.1.exe).
+1. [Baixe o instalador](https://github.com/mreis21/mrdeck-idle-io/raw/instalador/MRdeck-Idle-IO-Instalador-3.10.0.exe).
 2. Abra o arquivo. A instalação é só para o seu usuário e não pede administrador.
 3. O Windows pode mostrar **"O Windows protegeu seu PC"**, porque o instalador não tem assinatura digital paga. Clique em **Mais informações** e em **Executar assim mesmo**.
 
 Precisa de Windows 10 ou 11 de 64 bits, com o [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) (o Windows 11 já vem com ele). Quem tem uma versão antiga instala por cima: contas, preços e histórico continuam.
 
-SHA-256 do instalador: `59bb0cb0940109fa83faac7fca20370cfc11fd7557caf1b1bbc093cd5e741560`
+SHA-256 do instalador: `d952aad59f8b466ced066c3abdf6e0e570a782e84002ee8ca18ea46fc20649ba`
 
 ## Privacidade
 
@@ -69,7 +71,7 @@ Fica no ramo [`gh-pages`](https://github.com/mreis21/mrdeck-idle-io/tree/gh-page
 cd central && npm ci && node test/unidade.test.js && node montar.js && cd ..
 (cd instalador && npm install)
 export BK_LIBS=/caminho/do/pacote/lib/app OUT=/tmp/mrdeck
-./compilar.sh 3.9.1 && (cd instalador && sh montar.sh 3.9.1)
+./compilar.sh 3.10.0 && (cd instalador && sh montar.sh 3.10.0)
 ```
 
 ## Créditos e licença

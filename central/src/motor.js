@@ -322,8 +322,8 @@ function fichaDe(x, qual) {
 // Dano em um minuto e quanto aguenta, os dois contra o mesmo alvo
 function brutoDe(ficha, alvo) {
   const e = entrada(ficha); const s = carregar().U.statsOf(e, e.nivel);
-  const f = forca(e, especieDe(e.especie), e.ivs, alvo);
-  return { stats: s, dano: Math.round(f.fis + f.spe), resistencia: Math.round(s.hp * 12 * ((s.def + s.spDef) / 2) / alvo) };
+  const f = forca(e, especieDe(e.especie), e.ivs, alvo, e.zmove ? (e.fisico ? 'F' : 'E') : null);
+  return { stats: s, dano: Math.round(f.fis + f.spe), resistencia: Math.round((s.hp * 12) / (0.5 / Math.max(1, s.def) + 0.5 / Math.max(1, s.spDef)) / alvo) };
 }
 const paraCarta = (f, extra = {}) => ({ id: f.id ?? null, nome: f.nome ?? nomeDe(f.speciesId), notaJogo: f.nota ?? null, entrada: entrada(f), posicoes: ranking?.posicoes(f) ?? null, ...extra });
 

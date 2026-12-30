@@ -1,5 +1,8 @@
 // Cartas dos Pokémons: nota de 0 a 100, IVs, cor pela potência e moldura dourada para shiny.
 const CORES_TIPO = { NORMAL: '#9a9a7a', FIRE: '#e8662a', WATER: '#4a86e8', ELECTRIC: '#d9a514', GRASS: '#4f9e3a', ICE: '#4fb3bf', FIGHTING: '#b8392f', POISON: '#94409a', GROUND: '#b98a3c', FLYING: '#7f78d8', PSYCHIC: '#e0487c', BUG: '#85961c', ROCK: '#93803a', GHOST: '#64509a', DRAGON: '#5a3ae0', DARK: '#5f4a3c', STEEL: '#7c7ca6', FAIRY: '#d070a0' };
+const DIZ_IV = { topo: ', topado', alto: ', muito alto', nada: '. Ele quase não usa', pouco: '. Muda pouco a luta dele', ruim: ', baixo onde ele usa' };
+// "bate de Ataque Especial": de onde sai o dano dele, ou do que ele vai virar
+const doQueBate = (u) => { if (!u) return ''; const esp = u.ataque === 'especial'; const p = u.parte; return p >= 70 ? `${esp ? 'Ataque Especial' : 'Ataque'} (${p}% do dano)` : 'Ataque e Ataque Especial, quase meio a meio'; };
 const ORDEM_IV = [['hp', 'HP'], ['atk', 'ATQ'], ['def', 'DEF'], ['spAtk', 'ATE'], ['spDef', 'DFE'], ['speed', 'VEL']];
 const tipoChip = (t, cls = '') => h(`span.tipo${cls}`, { style: `background:${CORES_TIPO[t] ?? '#777'}` }, TIPOS_PT[t] ?? t);
 const faixa = (n) => (n >= 80 ? 'craque' : n >= 65 ? 'forte' : n >= 50 ? 'bom' : n >= 35 ? 'comum' : 'fraco');
@@ -18,7 +21,7 @@ function carta(x, { extra = null, abre = true, cls = '', conta = null, ger = nul
     h('span.topo', null, h('span.lado', null, notaGrande(ger ?? x.nota, ger), h('span.pot', null, `P${x.potencia}`), x.shiny ? h('span.brilho', { title: 'Shiny' }) : null, (() => { const l = ger ? null : melhorLugar(x.posicoes); return l ? icoLugar(l.pos, '.nac') : null; })()), comEnfeite(boneco(x.especie, x.shiny, '.gr'), enfeite(x.especie, lugar))),
     extra ? h('span.fita', null, extra) : null,
     h('span.nomec', null, x.nome), h('span.tipos', null, x.tipos.map((t) => tipoChip(t, '.mini'))),
-    h('span.ivsc', null, ORDEM_IV.map(([k, n]) => h('span', { class: x.lugar?.[k] ?? '', title: `IV de ${IVS[k]}: ${x.ivs[k]} de 32` }, h('b', null, String(x.ivs[k])), n))),
+    h('span.ivsc', null, ORDEM_IV.map(([k, n]) => h('span', { class: `iv-${x.lugar?.[k] ?? 'meio'}`, title: `IV de ${IVS[k]}: ${x.ivs[k]} de 32${DIZ_IV[x.lugar?.[k]] ?? ''}` }, h('b', null, String(x.ivs[k])), n))),
     h('span.pe', null, `Nv ${I(x.nivel)}`, `  Q ${x.qualidade.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`),
     x.zmove ? h('span.zc', { style: `background:${CORES_TIPO[x.zmove] ?? '#777'}`, title: `${x.zInicial ? 'TM do inicial' : 'Z-Move'} de ${TIPOS_PT[x.zmove] ?? x.zmove}, ${x.zFisico ? 'Físico' : 'Especial'}${x.aoe ? '. Também tem TM em área, que só vale na hunt' : ''}` }, `${x.zInicial ? 'TM' : 'Z'} ${TIPOS_PT[x.zmove] ?? x.zmove} ${x.zFisico ? 'Fís.' : 'Esp.'}`) : null,
     h('span.pas', null, x.passiva ? x.passiva : x.vira && x.vira.nota > x.nota ? `vira ${x.vira.nome}: ${x.vira.nota}` : ''));
@@ -43,7 +46,7 @@ function contasDaNota(x) {
       linha('Potência', p.potencia, 12, `P${x.potencia}`),
       linha('Shiny', p.shiny, 8, x.shiny ? 'sim' : 'não'))),
     x.passiva ? h('p', null, h('b', null, `Passiva ${x.passiva}. `), x.passivaVale > 0 ? `Ela já está na parte da luta, e vale ${x.passivaVale} ${x.passivaVale === 1 ? 'ponto' : 'pontos'} da nota.` : 'Ela já está na parte da luta, mas quase não muda os duelos dele.') : h('p.fraco', null, 'Esta espécie não tem passiva no PvP.'),
-    trocar.length ? h('p', null, `IV baixo onde faz falta: ${trocar.join(', ')}.`) : null,
+    x.usa ? h('p', null, h('b', null, x.usa.vira ? `Vira ${x.usa.vira.nome}, que bate de ` : 'Bate de '), `${doQueBate(x.usa)}. `, ['atk', 'spAtk'].filter((k) => x.lugar?.[k] === 'nada' && x.ivs[k] >= 22).map((k) => `O ${x.ivs[k]} de ${IVS[k]} não ajuda, porque ele quase não usa. `), trocar.length ? `IV baixo onde faz falta: ${trocar.join(', ')}.` : 'Nenhum IV baixo onde ele usa.') : null,
     h('p.fraco', null, 'O nível e o refino não entram na nota: ela diz quanto o Pokémon vale por ele mesmo.'));
 }
 // Na carta aberta: o que o nível de hoje faz nos duelos
@@ -71,7 +74,7 @@ async function pedirCartas(conta, ids, repetir = false) {
 }
 const mediaNotas = (l) => { const v = l.filter(Boolean); return v.length ? Math.round(v.reduce((s, x) => s + x.nota, 0) / v.length) : null; };
 
-const legendaCartas = () => h('p.legendac', null, 'Potência: ', [1, 2, 3, 4, 5].map((p) => h(`span.pote.p${p}`, null, `P${p}`)), h('span.pote.shiny', null, '★ shiny'), ' IV ', h('span.bomc', null, 'verde'), ' está alto e no lugar certo; ', h('span.ruimc', null, 'vermelho'), ' está baixo onde faz falta.');
+const legendaCartas = () => h('p.legendac', null, 'Potência: ', [1, 2, 3, 4, 5].map((p) => h(`span.pote.p${p}`, null, `P${p}`)), h('span.pote.shiny', null, '★ shiny'), ' IV ', h('b.ivl.iv-topo', null, '32'), ' topado, ', h('b.ivl.iv-alto', null, '28'), ' muito alto, ', h('span.ruimc', null, 'vermelho'), ' baixo onde faz falta, ', h('span.apagado', null, 'apagado'), ' ele quase não usa.');
 
 // ---- Nota nas listas ----
 const notasProntas = new Map();

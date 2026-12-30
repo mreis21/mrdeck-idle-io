@@ -6,7 +6,7 @@ const os = require('os');
 const path = require('path');
 const { Worker } = require('worker_threads');
 const { carregar, entrada, unidades, nomeDe } = require('./motor-pvp');
-const { avaliarIvs } = require('./nucleo-ficha');
+const { usoDosIvs } = require('./nucleo-ivs');
 const Treino = require('./treino');
 
 const LIVRES = [9, 10, 2, 3, 17, 18];
@@ -110,7 +110,7 @@ class Pvp extends EventEmitter {
     try { return await fn((pct) => { if (o.cedeu) throw new Cedeu(); o.pct = Math.round(pct * 100); this.emit('mudou'); }); } finally { this.ocupado = null; this.emit('mudou'); }
   }
 
-  ataqueDe(ficha) { return avaliarIvs(ficha)?.ataque === 'especial' ? 3 : 1; }
+  ataqueDe(ficha) { return usoDosIvs(ficha?.speciesId)?.especial >= 0.5 ? 3 : 1; }
 
   // Um Pokémon à venda no lugar de cada um do time: melhora?
   async testar(c, ficha, fundo = false) {

@@ -79,7 +79,16 @@ teste('ficha colada: lê a do jogo inteira, sem os traços da tabela, com refino
 teste('IVs: o mesmo total vale mais com o ataque certo', () => {
   const f = (a) => avaliarIvs({ speciesId: 6, level: 100, quality: 1.6, potencia: 1, ivs: ivs(a) });
   const bom = f([28, 2, 20, 32, 20, 10]); const ruim = f([28, 32, 20, 2, 20, 10]);
-  assert.equal(bom.ataque, 'especial'); assert.equal(bom.total, ruim.total); assert(bom.pontosDano > 80 && ruim.pontosDano < 40); assert(bom.pontos > ruim.pontos);
+  assert.equal(bom.ataque, 'especial'); assert.equal(bom.total, ruim.total); assert(bom.pontosDano > 70 && ruim.pontosDano < 40); assert(bom.pontos > ruim.pontos); // a Velocidade 10 custa um pouco: os golpes saem mais devagar
+  assert.equal(ruim.cores.atk, 'nada'); assert.equal(bom.cores.spAtk, 'topo'); assert.equal(ruim.cores.spAtk, 'ruim');
+});
+teste('IVs que ele usa: o ataque que não sai em golpe nenhum não acende, e quem evolui vale pelo que vai virar', () => {
+  const I = require('../src/nucleo-ivs'); const { U } = M.carregar(); const id = (n) => [...U.SPECIES.values()].find((e) => e.n === n).id;
+  for (const e of U.SPECIES.values()) { const u = I.usoDosIvs(e.id); assert(Math.max(...u.pesos) === 100 && u.pesos.every((x) => x >= 0)); const [f, s] = [e.m.some((m) => m[2] !== 1), e.m.some((m) => m[2] === 1)]; if (!s) assert.equal(u.uso[3], 0, `${e.n} não tem golpe especial`); if (!f) assert(u.uso[3] === 2 && u.uso[1] < 2, `${e.n} só tem golpe especial`); assert(u.uso[1] === 2 || u.uso[3] === 2); }
+  assert.equal(I.usoDosIvs(id('Charizard')).lado, 'especial'); assert.equal(I.usoDosIvs(id('Garchomp')).lado, 'fisico'); assert.equal(I.usoDosIvs(id('Lucario')).lado, 'misto');
+  assert.equal(I.usoDosIvs(id('Magikarp')).lado, 'especial'); assert.equal(I.ivsQueUsa(id('Magikarp')).lado, 'fisico'); assert.deepEqual(I.ivsQueUsa(id('Magikarp')).vira, [['Gyarados', 'fisico']]); assert.equal(I.ivsQueUsa(id('Eevee')).lado, 'depende');
+  const z = (l, r = {}) => J.notaDe && require('../src/nota-geral').zDe({ speciesId: id('Lucario'), ivs: ivs(l), refino: r, tmElemental: 'STEEL' }); assert.equal(z([16, 32, 16, 1, 16, 16]), 'F'); assert.equal(z([16, 16, 16, 16, 16, 16]), 'E'); assert.equal(z([16, 16, 16, 16, 16, 16], { atk: 9 }), 'F');
+  assert.deepEqual([32, 31, 30, 27, 26, 19, 18, 11, 10].map((v) => I.cor(v, 2)), ['topo', 'topo', 'alto', 'alto', 'bom', 'bom', 'meio', 'meio', 'ruim']); assert.equal(I.cor(32, 0), 'nada'); assert.equal(I.cor(32, 1), 'pouco');
 });
 teste('taxa: item em gemas paga 15% em qualquer valor, Pokémon segue as faixas', () => {
   const N = require('../src/nucleo-mercado');

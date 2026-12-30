@@ -43,6 +43,8 @@ const especies = () => (todas ??= [...new Set([...carregar().U.SPECIES.values()]
 const lei = (f) => (f.ordem === 'geral' ? { ...f, ordem: 'forte' } : f);
 const ORDEM = { geral: { de: (x) => x.geral }, forte: { criterio: 'nivel', de: (x) => x.poder, daLista: (f) => Number(f.level) || 0, teto: (nivel) => nivel * 10 }, nota: { criterio: 'nota', de: (x) => x.nota, daLista: (f) => J.notaCerta(f) ?? (Number(f.nota) || 0), teto: (nota) => nota } };
 
+// O Z-Move no site: 1 é o lado físico, 2 é o especial
+const ladoDoZ = (f) => { const z = temIvs(f) ? G.zDe(f) : null; return z ? (z === 'F' ? 1 : 2) : 0; };
 class Ranking {
   // consultas: quem pergunta ao jogo; meus(): os nicks das suas contas; aoVender(linhas): os anúncios achados; aoMudar(): algo novo na lista
   constructor({ arquivo, consultas, meus = () => [], aoVender = () => {}, aoMudar = () => {}, gravarEm = 0 }) {
@@ -325,10 +327,10 @@ class Ranking {
         if (!jaTem.nomes[e]) { const w = pesosDosIvs(e); const comum = comumDe(e); jaTem.nomes[e] = nomes[e] = [nomeDe(e), t, J.ehMega(e) ? 2 : J.caminhos(e).length ? 1 : 0, J.familia(comum)[0] ?? comum, w?.pesos ?? null, w?.especial ? 1 : 0, especieDe(e).b.slice(0, 6), J.quadruplo(e) ? 4 : 1]; }
         const s = x.f.shiny ? 's' : ''; if (!(`${e}${s}` in jaTem.figs)) jaTem.figs[`${e}${s}`] = figs[`${e}${s}`] = figura(e, !!x.f.shiny) ?? null; const p = temIvs(x.f) ? preco(x.f, lista === vao && !aVenda(x)) : null; const m = p?.melhor; const { nota } = this.forca(x.f);
         const v = m ? [m === 'orb' ? 1 : 0, tres(p[m].justo), tres(p[m].baixo), tres(p[m].alto), p[m].raro ? 2 : p[m].confianca === 'baixa' ? 1 : 0] : 0; const u = m && p[m].propria ? [p[m].propria.m === 'orb' ? 1 : 0, p[m].propria.v, p[m].propria.dito ? 0 : p[m].propria.em] : 0; const venda = aVenda(x); const naMoeda = venda ? p?.[x.a.moeda] : null;
-        return { e, d: x.d ?? 0, n: x.f.level, o: nota === null ? 0 : Math.round(nota * 1000) / 1000, w: Math.round(poder), p: Number(x.f.potencia) || 0, s: x.f.shiny ? 1 : 0, r: x.f.refinoTotal || 0, i: temIvs(x.f) ? STATS.map((q) => Number(x.f.ivs[q])) : 0, q: temIvs(x.f) ? Math.round(x.f.quality * 1000) / 1000 || 0 : 0, v, u, a: venda ? [x.a.moeda === 'orb' ? 1 : 0, x.a.preco, Math.round(x.em / 60e3) * 60e3] : 0, j: naMoeda?.justo ? [tres(naMoeda.justo), naMoeda.confianca === 'baixa' ? 1 : 0] : 0, h: Math.floor((em - x.em) / 3600e3) };
+        return { e, d: x.d ?? 0, n: x.f.level, o: nota === null ? 0 : Math.round(nota * 1000) / 1000, w: Math.round(poder), p: Number(x.f.potencia) || 0, s: x.f.shiny ? 1 : 0, r: x.f.refinoTotal || 0, z: ladoDoZ(x.f), i: temIvs(x.f) ? STATS.map((q) => Number(x.f.ivs[q])) : 0, q: temIvs(x.f) ? Math.round(x.f.quality * 1000) / 1000 || 0 : 0, v, u, a: venda ? [x.a.moeda === 'orb' ? 1 : 0, x.a.preco, Math.round(x.em / 60e3) * 60e3] : 0, j: naMoeda?.justo ? [tres(naMoeda.justo), naMoeda.confianca === 'baixa' ? 1 : 0] : 0, h: Math.floor((em - x.em) / 3600e3) };
       });
       // em colunas pesa bem menos do que repetir o nome de cada campo em milhares de linhas; 0 é "não tem"
-      return { nomes, figs, col: Object.fromEntries(['e', 'd', 'n', 'o', 'w', 'p', 's', 'r', 'i', 'q', 'v', 'u', 'a', 'j', 'h'].map((k) => [k, linhas.map((x) => x[k])])) };
+      return { nomes, figs, col: Object.fromEntries(['e', 'd', 'n', 'o', 'w', 'p', 's', 'r', 'z', 'i', 'q', 'v', 'u', 'a', 'j', 'h'].map((k) => [k, linhas.map((x) => x[k])])) };
     };
     const { totais = {}, feitas = {} } = this.guarda.get().varredura ?? {};
     const dados = { versao: 3, em, rmt: this.guarda.get().rmt ?? null, listas: { shiny: totais.shiny ?? 0, p5: totais.p5 ?? 0, feitas }, todos: vao.length, ...monta(topo) };

@@ -96,7 +96,7 @@ function celIvs(f, iv) {
   const [um, dois] = iv.ataque === 'especial' ? ['Atq. especial', 'Ataque'] : ['Ataque', 'Atq. especial'];
   const usa = iv.parteAtaque >= 75 ? `usa ${um}: ${iv.ivAtaque} de 32` : `usa ${um} (${iv.ivAtaque}) e ${dois} (${iv.ivOutroAtaque})`;
   return h('td', { title: `Com os mesmos IVs, este arranjo dá mais dano que ${iv.pontosDano}% dos arranjos possíveis e é melhor no geral que ${iv.pontos}% deles.` },
-    h('span', { class: cor }, `${iv.pontosDano >= 70 ? 'IVs nos lugares certos' : iv.pontosDano < 35 ? 'IVs fora do lugar' : 'IVs razoáveis'}`), h('small', null, `dano ${iv.pontosDano}/100, geral ${iv.pontos}/100`), h('small', null, usa), h('small', null, Object.entries(IVS).map(([k, n]) => `${n} ${f.ivs[k]}`).join('  ')));
+    h('span', { class: cor }, `${iv.pontosDano >= 70 ? 'IVs nos lugares certos' : iv.pontosDano < 35 ? 'IVs fora do lugar' : 'IVs razoáveis'}`), h('small', null, `dano ${iv.pontosDano}/100, geral ${iv.pontos}/100`), h('small', null, usa), h('small.ivlinha', null, Object.entries(IVS).map(([k, n]) => h('span', { class: iv.cores?.[k] === 'nada' ? 'apagado' : '' }, `${n} `, h('b.ivl', { class: `iv-${iv.cores?.[k] ?? 'meio'}` }, String(f.ivs[k]))))));
 }
 const descr = (f) => (f ? h('small', null, [`Nv ${I(f.level)}`, `nota ${Number(f.nota).toLocaleString('pt-BR', { maximumFractionDigits: 2 })}`, `P${f.potencia}`, f.shiny ? 'shiny' : '', f.tmElemental ? 'Z-Move' : '', f.tmAoe ? 'área' : ''].filter(Boolean).join('  ')) : null);
 const varia = (v) => (v === null || v === undefined ? h('span.fraco', null, '–') : h('span', { class: v > 0.03 ? 'bom' : v < -0.03 ? 'ruim' : 'fraco' }, `${v > 0 ? '▲ +' : v < 0 ? '▼ ' : ''}${(v * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`));
