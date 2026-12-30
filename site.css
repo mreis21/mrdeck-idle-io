@@ -49,6 +49,7 @@ main { flex: 1; width: 100%; padding-bottom: 60px; }
 .legenda { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 20px; padding: 14px 0 0; border-top: 2px solid var(--painel2); margin-top: 6px; font-size: 16px; } .legenda p { margin: 0; max-width: none; } .nota1 { margin-top: 8px; font-size: 16px; color: var(--ouro); max-width: none; }
 
 /* a carta */
+.grade > .carta { content-visibility: auto; contain-intrinsic-size: auto 372px; }
 .grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(204px, 1fr)); gap: 26px 18px; margin-top: 24px; }
 .carta { --c1: #756f82; --c2: #35313d; --fio: #a7a0b6; display: flex; flex-direction: column; padding: 0; background: none; box-shadow: none; font-weight: 500; text-align: center; min-width: 0; transition: transform .12s; } .carta:hover { background: none; transform: translateY(-4px); } .carta:active { transform: none; } .carta:focus-visible { outline-offset: 5px; }
 .carta.p2 { --c1: #3f78d6; --c2: #16305f; --fio: #8fb6f5; } .carta.p3 { --c1: #4f9a35; --c2: #1b3d13; --fio: #a3dc8b; } .carta.p4 { --c1: #98429f; --c2: #3d1745; --fio: #dc96e2; } .carta.p5 { --c1: #ee6c2e; --c2: #6f1613; --fio: #ffb58b; } .carta.shiny { --fio: #ffd25a; }

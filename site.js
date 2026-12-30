@@ -279,9 +279,16 @@ function desenhar() {
 $('.pular').addEventListener('click', (e) => { e.preventDefault(); $('#conteudo').focus(); });
 $('#dlg').addEventListener('click', (e) => { if (e.target === $('#dlg')) $('#dlg').close(); }); $('#dlg').addEventListener('close', () => { if (deOnde?.isConnected) deOnde.focus({ preventScroll: true }); });
 // O arquivo que o MRdeck manda sozinho; sem ele, o que veio com o site. Fica com o mais novo.
-const pegar = (u) => fetch(u, { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).then((d) => (d?.versao === 2 && Array.isArray(d.linhas) && d.linhas.length ? d : null)).catch(() => null);
-async function carregar() { const [a, b] = await Promise.all([pegar('dados.json'), location.hostname.endsWith('github.io') ? pegar(NOVOS) : null]); return !a || (b && b.em > a.em) ? b : a; }
+// O MRdeck manda as linhas em colunas (versão 3), que pesam bem menos; a versão 2 é a de antes
+function abrirDados(d) {
+  if (d?.versao === 3 && d.col?.e) { const c = Object.entries(d.col); d.linhas = d.col.e.map((_, i) => { const x = {}; for (const [k, v] of c) if (v[i] !== 0) x[k] = v[i]; return x; }); delete d.col; } else if (d?.versao !== 2) return null;
+  return Array.isArray(d.linhas) && d.linhas.length ? d : null;
+}
+const pegar = (u, novo) => fetch(u, { ...(novo ? { cache: 'no-cache' } : {}), signal: AbortSignal.timeout(12e3) }).then((r) => (r.ok ? r.json() : null)).then(abrirDados).catch(() => null);
+// Os preços que o MRdeck mandou; a cópia que vem com o site só entra se eles não chegarem
+const NO_AR = location.hostname.endsWith('github.io');
+const carregar = async (novo = false) => (NO_AR ? await pegar(NOVOS, novo) : null) ?? (novo && NO_AR ? null : await pegar('dados.json', novo));
 function usar(d) { BASE = d; let v = null; try { v = JSON.parse(lerGuardado(localStorage, 'mrdeck-vivo')); } catch { /* guardado estragado */ } CAMBIO = 0; preparar(v?.linhas?.length && v.em > (d.rmt?.em ?? d.em) && Date.now() - v.em < 2 * 3600e3 ? aplicarVivo(d, v.linhas, v.em, v.inteiro) : d); }
 carregar().then((d) => { if (!d) throw new Error('sem dados'); usar(d); addEventListener('hashchange', () => { mostrar = 36; desenhar(); }); desenhar(); rodape(); visitas();
-  setInterval(async () => { if (document.hidden || $('#dlg').open) return; const n = await carregar(); if (n && n.em > BASE.em) { usar(n); const y = scrollY; desenhar(); scrollTo(0, y); avisar(`Preços novos, lidos ${quando(n.rmt?.em ?? n.em)}.`); } }, 5 * 60e3);
+  setInterval(async () => { if (document.hidden || $('#dlg').open) return; const n = await carregar(true); if (n && n.em > BASE.em) { usar(n); const y = scrollY; desenhar(); scrollTo(0, y); avisar(`Preços novos, lidos ${quando(n.rmt?.em ?? n.em)}.`); } }, 5 * 60e3);
 }).catch((e) => { console.error(e); $('#conteudo').replaceChildren(h('div.vazio', null, h('p', null, 'O ranking não carregou. Veja a internet e tente de novo.'), h('button', { type: 'button', onclick: () => location.reload() }, 'Tentar de novo'))); });
