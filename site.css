@@ -44,7 +44,8 @@ main { flex: 1; width: 100%; padding-bottom: 60px; }
 .elos { display: flex; flex-wrap: wrap; gap: 4px 18px; max-width: none; } .outros h2 + .elos { margin-bottom: 24px; }
 .abc { width: min(1320px, 100% - clamp(32px, 8vw, 88px)); margin: 24px auto 0; columns: 250px; column-gap: 40px; } .abc h2 { color: var(--ouro); margin: 0 0 4px; break-after: avoid; } .abc ul { list-style: none; margin: 0 0 24px; padding: 0; } .abc li { padding: 3px 0; break-inside: avoid; } .abc small { color: var(--areia); margin-left: 6px; }
 #sobre { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 60px; padding: 34px max(clamp(16px, 4vw, 44px), (100% - 1320px) / 2); background: var(--painel); border-top: 3px solid var(--sombra); } #sobre p:last-child { margin-bottom: 0; }
-@media (max-width: 860px) { .folha, #sobre { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1100px) { .folha { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 860px) { #sobre { grid-template-columns: minmax(0, 1fr); } }
 
 /* o Pokémon */
 .boneco { position: relative; display: inline-block; flex: none; } .boneco i { position: absolute; inset: 0; background-repeat: no-repeat; image-rendering: pixelated; } .enfeite { position: absolute; image-rendering: pixelated; max-width: none; } .ico { image-rendering: pixelated; flex: none; vertical-align: -4px; }
