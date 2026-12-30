@@ -1,7 +1,7 @@
 // Arquivo de configuração do programa (JSON), gravado por inteiro e com troca segura.
 const fs = require('fs');
 
-function abrir(arquivo, padrao) {
+function abrir(arquivo, padrao, { compacto = false } = {}) {
   let dados;
   try { dados = JSON.parse(fs.readFileSync(arquivo, 'utf8')); } catch { dados = null; }
   let valor = juntar(padrao, dados);
@@ -9,7 +9,7 @@ function abrir(arquivo, padrao) {
   const gravar = () => {
     clearTimeout(relogio);
     relogio = null;
-    try { fs.writeFileSync(`${arquivo}.tmp`, JSON.stringify(valor, null, 1)); fs.renameSync(`${arquivo}.tmp`, arquivo); } catch (err) { console.error('não foi possível salvar', arquivo, err.message); }
+    try { fs.writeFileSync(`${arquivo}.tmp`, JSON.stringify(valor, null, compacto ? 0 : 1)); fs.renameSync(`${arquivo}.tmp`, arquivo); } catch (err) { console.error('não foi possível salvar', arquivo, err.message); }
   };
   return {
     get: () => valor,

@@ -221,7 +221,7 @@ public sealed partial class CentralMotor
                     foreach (var tela in _telas.Where(x => alvo == 0 || x.Id == alvo).ToList()) tela.Mandar(dados);
                     break;
                 case "site":
-                    _ = EnviarSiteAsync(Texto(m, "texto") ?? "");
+                    _ = EnviarSiteAsync(Texto(m, "texto") ?? "", Texto(m, "todos"));
                     break;
                 case "aviso":
                     _host.Notificar(Texto(m, "titulo") ?? "MRdeck", Texto(m, "texto") ?? "");
@@ -273,14 +273,14 @@ public sealed partial class CentralMotor
         ParaMotor(m.ToJsonString());
     }
 
-    private async Task EnviarSiteAsync(string json)
+    private async Task EnviarSiteAsync(string json, string? todos)
     {
         string? erro;
         try
         {
-            erro = json.Length is < 200 or > 8_000_000 ? "Os dados do site vieram vazios ou grandes demais."
+            erro = json.Length is < 200 or > 8_000_000 || todos?.Length > 12_000_000 ? "Os dados do site vieram vazios ou grandes demais."
                 : _chaveDoSite.Ler() is not { Length: > 0 } chave ? "O Windows não abriu a chave do GitHub. Ligue o envio de novo."
-                : await _siteDoRanking.EnviarAsync(chave, json);
+                : await _siteDoRanking.EnviarAsync(chave, json, todos);
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { erro = "Não consegui falar com o GitHub. Tento de novo em alguns minutos."; }
         catch (Exception e) when (e is InvalidOperationException or JsonException) { App.Log(e); erro = "O GitHub respondeu algo que não entendi."; }

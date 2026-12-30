@@ -66,7 +66,7 @@ function iniciar(m) {
   cartas = new Cartas({ simulador: new Simulador(Math.max(1, Math.min(2, Math.floor((navigator.hardwareConcurrency || 2) / 2)))), arquivo: '/dados/notas3.json' });
   revezar = new Revezar({ contas, arquivo: '/dados/revezar.json', plano: planoGuardado, temPedra: temItem, doTime: (id) => new Set(contas.achar(id)?.time ?? []), aoMudar: atualizar });
   consultas = new Consultas({ contas: () => [...escutas.values()].filter((e) => e.conectada), ...(window.__rapido ? { entre: 20, janela: 90e3 } : {}) });
-  ranking = new Ranking({ arquivo: '/dados/ranking.json', consultas, meus: meusNicks, aoVender: (l) => paraOfertas(l), aoMudar: atualizar });
+  ranking = new Ranking({ arquivo: '/dados/ranking.json', consultas, meus: meusNicks, aoVender: (l) => paraOfertas(l), aoMudar: atualizar, gravarEm: window.__rapido ? 0 : 180e3 });
   coleta = new Coleta({ consultas, cfg, aoChegar: chegaramVendas });
   precos.anuncios = (e) => ranking.anunciosDe(e); precos.todosAnuncios = () => ranking.todosAnuncios();
   figuras = new Figuras({ arquivo: '/dados/figuras.json', pedir: async (l) => { const e = [...escutas.values()].find((y) => y.conectada); return e ? e.figuras(l).catch(() => null) : null; } });
@@ -180,27 +180,35 @@ async function deHoraEmHora() {
 // ---- O site do ranking ----
 // Os preços são feitos em pedacinhos: a conta inteira de uma vez travava a tela por alguns segundos
 const respiro = () => new Promise((ok) => setTimeout(ok, 0));
-async function textoDoSite() {
-  const fichas = []; const { figs } = ranking.paraSite((f) => { fichas.push(f); return null; }); await figuras.completar(Object.keys(figs).map((k) => ({ id: parseInt(k, 10), shiny: k.endsWith('s') }))).catch((e) => console.error('figuras:', e.message));
-  const valor = new Map(); const tem = vendas.total(); if (tem) { precos.modelos(); for (const [i, f] of fichas.entries()) { valor.set(f, precos.precosDe(f)); if (i % 15 === 14) await respiro(); } }
-  return JSON.stringify(ranking.paraSite((f) => valor.get(f) ?? (tem ? precos.precosDe(f) : null), (e, q) => figuras.de(e, q)));
+const precoDoResto = new Map(); // quem não está no topo nem à venda: o preço vale de 6 a 12 horas, para não refazer milhares de contas a cada envio
+async function textoDoSite(junto = false) {
+  const fichas = []; const { dados, todos } = ranking.paraSite((f, resto) => { fichas.push([f, resto]); return null; }, undefined, { junto }); await figuras.completar([...Object.keys(dados.figs), ...Object.keys(todos.figs)].map((k) => ({ id: parseInt(k, 10), shiny: k.endsWith('s') }))).catch((e) => console.error('figuras:', e.message));
+  const valor = new Map(); const tem = vendas.total(); const agora = Date.now(); for (const [k, x] of precoDoResto) if (agora - x.em > 6 * 3600e3) precoDoResto.delete(k);
+  if (tem) { precos.modelos(); let feitas = 0; for (const [f, resto] of fichas) {
+    const k = resto && f.id ? `${f.id}|${f.speciesId}|${f.level}|${f.refinoTotal ?? 0}` : null; const ja = k && precoDoResto.get(k); if (ja) { valor.set(f, ja.p); continue; }
+    const p = precos.precosDe(f); valor.set(f, p); if (k) precoDoResto.set(k, { p, em: agora + Math.random() * 6 * 3600e3 }); if (++feitas % 15 === 0) await respiro();
+  } }
+  const r = ranking.paraSite((f) => valor.get(f) ?? (tem ? precos.precosDe(f) : null), (e, q) => figuras.de(e, q), { junto }); return { texto: JSON.stringify(r.dados), todos: JSON.stringify(r.todos) };
 }
 async function enviarSite() {
-  const texto = await textoDoSite(); await new Promise((ok, falha) => { const t = setTimeout(() => site.espera?.({ erro: 'O envio demorou demais.' }), 120e3); site.espera = (r) => { clearTimeout(t); site.espera = null; if (r.erro) falha(new Error(r.erro)); else ok(); }; mandar({ para: 'site', texto }); });
+  const { texto, todos } = await textoDoSite(); await new Promise((ok, falha) => { const t = setTimeout(() => site.espera?.({ erro: 'O envio demorou demais.' }), 120e3); site.espera = (r) => { clearTimeout(t); site.espera = null; if (r.erro) falha(new Error(r.erro)); else ok(); }; mandar({ para: 'site', texto, todos }); });
   site.em = Date.now();
 }
 // Com o envio ligado: o RMT de 30 em 30 minutos, o geral a cada 3 horas e tudo uma vez por dia. Quem envia é o programa; aqui só se monta o texto.
 const MEIA_HORA = 30 * 60e3;
+const PAGINAS_POR_VEZ = 60;
 async function vezDoSite() {
   if (!site.ligado || site.indo || ranking.leitura || ![...escutas.values()].some((e) => e.conectada)) return;
   if (!site.pedido && Date.now() - (site.em ?? 0) < MEIA_HORA) return;
   site.indo = true; site.pedido = false; site.erro = null; atualizar();
   try {
-    const c = cfg.get(); const tudo = !window.__rapido && Date.now() - (c.siteEm ?? 0) > 22 * 3600e3;
+    const c = cfg.get(); const tudo = !window.__rapido && !ranking.varreu() && Date.now() - (c.siteEm ?? 0) > 22 * 3600e3;
     if (!await ranking.lerTudo({ tipos: TIPOS_JOGO, soRmt: !tudo, cheia: tudo ? null : false })) return; precos.mudou(); cfg.mudar((x) => { x.siteRmt = Date.now(); if (tudo) x.siteEm = x.siteGeral = Date.now(); });
     if (!tudo && !window.__rapido && Date.now() - (c.siteGeral ?? 0) > 3 * 3600e3) { await ranking.lerAte(ranking.limpo({}), 0, 100, () => consultas.folga(30)); cfg.mudar((x) => { x.siteGeral = Date.now(); }); }
     await enviarSite(); // primeiro vai o que é novo; a volta cheia demora mais e vai depois
     if (ranking.faltaCheia()) { if (!await ranking.lerTudo({ tipos: TIPOS_JOGO, soRmt: true, cheia: true })) return; precos.mudou(); await enviarSite(); }
+    // o que sobra da meia hora vai para ler todos os Shiny e P5 do servidor, algumas páginas por vez
+    if (!ranking.descansa()) await ranking.varrer(PAGINAS_POR_VEZ, () => !!ranking.leitura?.parar);
   } catch (e) { site.erro = e.message; site.em = Math.max(site.em ?? 0, Date.now() - MEIA_HORA + 5 * 60e3); } finally { site.indo = false; atualizar(); }
 }
 
@@ -255,7 +263,7 @@ function estado(x) {
     if (s === 'conta') base.filaXp = revezar.paraTela(k.id).fila.filter((y) => y.pl.alvo).slice(0, 10);
     if (s === 'rotina') base.rotina = Rotina.resumo(contas.d.rotina, visiveis);
   }
-  if (p === 'ranking') base.rank = { versao: ranking.versao, andando: !!ranking.andando, site: { dono: [...meusNicks(), ...contas.visiveis().map((c) => c.nome)].some((n) => String(n).toLowerCase() === 'mreis21'), em: cfg.get().siteEm ?? null, rmt: cfg.get().siteRmt ?? null, erro: siteErro ?? site.erro, ligado: site.ligado, enviado: site.em && !site.erro ? site.em : null, indo: site.indo, lendoRmt: !!ranking.lendoRmt, totalRmt: ranking.guarda.get().rmt ?? null, leitura: ranking.leitura ? { feito: ranking.leitura.feito, total: ranking.leitura.total, o: ranking.leitura.o, rmt: ranking.leitura.rmt ?? null, aviso: ranking.leitura.aviso ?? null } : null } };
+  if (p === 'ranking') base.rank = { versao: ranking.versao, andando: !!ranking.andando, site: { dono: [...meusNicks(), ...contas.visiveis().map((c) => c.nome)].some((n) => String(n).toLowerCase() === 'mreis21'), em: cfg.get().siteEm ?? null, rmt: cfg.get().siteRmt ?? null, erro: siteErro ?? site.erro, ligado: site.ligado, enviado: site.em && !site.erro ? site.em : null, indo: site.indo, lendoRmt: !!ranking.lendoRmt, todos: ranking.quantos(), totalRmt: ranking.guarda.get().rmt ?? null, leitura: ranking.leitura ? { feito: ranking.leitura.feito, total: ranking.leitura.total, o: ranking.leitura.o, rmt: ranking.leitura.rmt ?? null, aviso: ranking.leitura.aviso ?? null } : null } };
   if (p === 'pvp') {
     base.pvp = { contas: contas.todas().map((y) => ({ ...pvp.resumoDa(y), hora: pvp.horaDe(y), presos: (anuncios.get(y.id) ?? []).filter((l) => (escalado.get(y.id) ?? []).includes(Number(l.pokemonId))).map((l) => l.ficha?.nome ?? l.descricao ?? 'Um Pokémon do time') })) };
     if (s === 'comparar') base.meusTodos = visiveis.map((y) => ({ conta: y.id, lista: [...contas.pokemons(y.id)].sort((a, b) => b.level - a.level).slice(0, 150).map(resumoDe) }));
@@ -354,7 +362,7 @@ const ACOES = {
   // Os dados do site: a leitura completa, devagar, e o arquivo que vai para lá
   siteLer: ({ soRmt } = {}) => { if (ranking.leitura) throw new Error('A leitura já está em andamento.'); siteErro = null; ranking.lerTudo({ tipos: TIPOS_JOGO, soRmt: !!soRmt }).then((ok) => { if (ok) { cfg.mudar((c) => { c.siteRmt = Date.now(); if (!soRmt) c.siteEm = Date.now(); }); avisar('Os dados do site estão prontos. Abra a aba Ranking e baixe o arquivo.', 'pvp'); } }).catch((e) => { siteErro = e.message; }).finally(atualizar); },
   siteParar: () => { if (ranking.leitura) ranking.leitura.parar = true; },
-  siteArquivo: () => textoDoSite(),
+  siteArquivo: async () => (await textoDoSite(true)).texto,
   siteAgora: () => { site.pedido = true; vezDoSite().catch((e) => console.error('site:', e)); },
   rankingTestar: async ({ id, k }) => { const x = ranking.achar(k); if (!x || !entrada(x.ficha)) throw new Error('Sem os IVs dele não dá para testar.'); const c = viva(id); if (!(pvp.time(c) ?? []).length) throw new Error(`Ainda não sei o time de PvP de ${contas.rotulo(id)}.`); return pvp.testar(c, x.ficha); },
   familia: ({ id }) => { const e = especieDe(id); return e ? J.familia(e.id).map(nomeDe).slice(0, 6) : null; },

@@ -9,11 +9,14 @@ const { pesosDosIvs } = require('./nucleo-ficha');
 const { comumDe } = require('./figuras');
 
 const PASSO = 30;
-const MAX_GUARDADOS = 8000;
+const MAX_GUARDADOS = 30000;
+const MAX_SITE = 25000; // mais que isso pesaria no celular de quem abre o site
 const CHEIA_VALE = 3 * 3600e3;
+const VOLTA_VALE = 6 * 3600e3; // terminou de ler todos os Shiny e P5: só recomeça depois disto
 const ANUNCIO_VALE = CHEIA_VALE + 3600e3; // o anúncio vale até a próxima volta cheia; se for vendido antes, sai pela Tabela de preços
 const SESSAO_VALE = 10 * 60e3;
 const VALE_POS = 48 * 3600e3; // depois disso o nível dos outros já mudou demais para dizer a posição
+const VALE_LISTA = 7 * 24 * 3600e3; // Shiny e P5 ficam na lista do jogo para sempre: quem foi visto há poucos dias continua valendo
 const MAX_PAGINAS = 12;
 // 24 por página. O primeiro grupo de cada volta é o que mais importa
 const RMT_CHEIA = [{ nome: 'shiny', soShiny: true, por: 'nivel', paginas: 90 }, { nome: 'p5', soP5: true, por: 'nivel', paginas: 60 }, { nome: 'total', por: 'nivel', paginas: 40 }, { nome: 'total', por: 'nota', paginas: 12 }];
@@ -27,6 +30,7 @@ const chaveDe = (f, dono) => (f.id ? `i${f.id}` : `${String(dono).toLowerCase()}
 // O jogo manda o Pokémon Forte sem número nem IVs. O mesmo Pokémon tem sempre a mesma força (poder ÷ nível), mesmo depois de subir.
 const forcaDe = (f) => (J.poderDe(f) ?? 0) / Number(f.level);
 const mesmo = (a, b) => { const [x, y] = [forcaDe(a), forcaDe(b)]; return x > 0 && y > 0 && Math.abs(x - y) / y < (a.poder && b.poder ? 0.0015 : 0.004); };
+const vale = (x, agora) => agora - x.em < (x.f.shiny || Number(x.f.potencia) >= 5 ? VALE_LISTA : VALE_POS);
 const baixo = (s) => String(s).toLowerCase();
 const maximos = new Map(); // espécie|potência|shiny → força máxima
 const maximo = (e, p, s) => { const k = `${e}|${p}|${s ? 1 : 0}`; if (!maximos.has(k)) maximos.set(k, J.forcaMax(e, p, s)); return maximos.get(k); };
@@ -36,20 +40,31 @@ const ORDEM = { forte: { criterio: 'nivel', de: (x) => x.poder, daLista: (f) => 
 
 class Ranking {
   // consultas: quem pergunta ao jogo; meus(): os nicks das suas contas; aoVender(linhas): os anúncios achados; aoMudar(): algo novo na lista
-  constructor({ arquivo, consultas, meus = () => [], aoVender = () => {}, aoMudar = () => {} }) {
-    Object.assign(this, { consultas, meus, aoVender, aoMudar });
-    this.guarda = abrir(arquivo, { p: {} });
+  constructor({ arquivo, consultas, meus = () => [], aoVender = () => {}, aoMudar = () => {}, gravarEm = 0 }) {
+    Object.assign(this, { consultas, meus, aoVender, aoMudar, gravarEm });
+    this.guarda = abrir(arquivo, { p: {} }, { compacto: true });
     this.sessoes = new Map(); this.versao = 0; this.andando = null; this.leitura = null; this.unir();
   }
+  // Com milhares de Pokémons, gravar a cada página pesa no disco: junta e grava de vez em quando
+  gravar() { if (!this.gravarEm) { this.guarda.set(this.guarda.get()); return; } this.relogio ??= setTimeout(() => { this.relogio = null; this.guarda.set(this.guarda.get()); }, this.gravarEm); }
+  // Poder e nota de cada ficha, feitos uma vez só
+  forca(f) { this.contas ??= new WeakMap(); let c = this.contas.get(f); if (!c) { c = { poder: J.poderDe(f), nota: J.notaCerta(f) }; this.contas.set(f, c); } return c; }
+  // Os da mesma espécie e do mesmo dono, sem percorrer todos
+  irmaosDe(e, dono) {
+    const d = this.guarda.get().p; if (!this.donos) { this.donos = new Map(); for (const [k, x] of Object.entries(d)) this.anotar(k, x); }
+    const c = `${e}|${baixo(dono)}`; const l = this.donos.get(c); if (!l) return []; const out = []; for (const k of l) { const x = d[k]; if (x && x.f.speciesId === e && baixo(x.d) === baixo(dono)) out.push([k, x]); else l.delete(k); } return out;
+  }
+  anotar(k, x) { const c = `${x.f.speciesId}|${baixo(x.d)}`; const l = this.donos.get(c); if (l) l.add(k); else this.donos.set(c, new Set([k])); }
   ver(ficha, dono, { anuncio = null, lista = null, em = Date.now() } = {}) {
     if (!especieDe(ficha?.speciesId) || !(Number(ficha.level) >= 1)) return null;
     const d = this.guarda.get().p; const k = chaveDe(ficha, dono); const a = d[k]; const f = compacta(ficha);
     // a linha do Pokémon Forte vem sem número: se for um que já conheço (mesmo dono, espécie e força), atualiza ele em vez de repetir
-    const irmaos = Object.entries(d).filter(([q, x]) => q !== k && x.f.speciesId === f.speciesId && baixo(x.d) === baixo(dono) && (x.f.level === f.level || mesmo(x.f, f)));
+    const irmaos = this.irmaosDe(f.speciesId, dono).filter(([q, x]) => q !== k && (x.f.level === f.level || mesmo(x.f, f)));
     if (f.id) { for (const [q, x] of irmaos) if (!x.f.id) delete d[q]; }
-    else { const igual = irmaos.find(([, x]) => x.f.id); if (igual) { if (f.poder && f.level >= igual[1].f.level) { igual[1].f.level = f.level; igual[1].f.poder = f.poder; } igual[1].em = em; return igual[0]; } for (const [q] of irmaos) delete d[q]; }
+    else { const igual = irmaos.find(([, x]) => x.f.id); if (igual) { if (f.poder && f.level >= igual[1].f.level) { igual[1].f = { ...igual[1].f, level: f.level, poder: f.poder }; } igual[1].em = em; return igual[0]; } for (const [q] of irmaos) delete d[q]; }
     d[k] = { f: a && temIvs(a.f) && !temIvs(f) ? { ...a.f, level: f.level, ...(f.poder ? { poder: f.poder } : {}) } : f, d: dono ?? a?.d ?? null, em, ...(anuncio ? { a: anuncio } : {}), l: [...new Set([...(a?.l ?? []), ...(lista ? [lista] : [])])] };
     if (d[k].f !== f && !f.poder) delete d[k].f.poder; // o poder guardado era de outro nível
+    this.anotar(k, d[k]);
     return k;
   }
   // Tira os repetidos guardados por versões antigas
@@ -73,7 +88,7 @@ class Ranking {
       if (!this.serve(x, f)) continue;
       const a = x.a && agora - x.em < ANUNCIO_VALE ? x.a : null;
       if (f.venda && (!a || (s?.pronta && x.em < s.em))) continue;
-      const nota = J.notaCerta(x.f) ?? x.f.nota ?? null; const poder = J.poderDe(x.f);
+      const c = this.forca(x.f); const nota = c.nota ?? x.f.nota ?? null; const poder = c.poder;
       l.push({ k, f: x.f, dono: x.d, em: x.em, anuncio: a, nota, poder, meu: meus.has(String(x.d).toLowerCase()) });
     }
     const v = ORDEM[f.ordem].de;
@@ -121,7 +136,7 @@ class Ranking {
         await this.lerPagina(s, x);
       }
       s.pronta = true; s.novo = false; this.sumiram(s);
-    } catch (e) { s.erro = e.message; } finally { s.indo = false; if (this.andando === s) this.andando = null; this.enxugar(); this.guarda.set(this.guarda.get()); this.mudou(); }
+    } catch (e) { s.erro = e.message; } finally { s.indo = false; if (this.andando === s) this.andando = null; this.enxugar(); this.gravar(); this.mudou(); }
   }
   async lerPagina(s, x) {
         const o = ORDEM[s.f.ordem]; const r = await this.consultas.lista(x.lista === 'forte' ? { lista: 'forte' } : { lista: x.lista, busca: x.busca, tipos: s.f.tipo ? [s.f.tipo] : [], soAVenda: s.f.venda, ordem: 'recentes', criterios: [o.criterio], pagina: x.pag }, s.novo);
@@ -150,9 +165,9 @@ class Ranking {
   }
   enxugar() {
     const d = this.guarda.get().p; const ks = Object.keys(d); if (ks.length <= MAX_GUARDADOS) return;
-    const agora = Date.now(); const velho = (x) => agora - x.em >= VALE_POS; const g = this.guarda.get(); const peso = (x) => (velho(x) ? 2 : x.a && agora - x.em < ANUNCIO_VALE ? 0 : 1);
+    const agora = Date.now(); const velho = (x) => !vale(x, agora); const g = this.guarda.get(); const peso = (x) => (velho(x) ? 2 : x.a && agora - x.em < ANUNCIO_VALE ? 0 : Number(x.f.potencia) >= 5 ? 0.5 : 1);
     // primeiro os que já não contam para posição; depois os mais fracos fora do RMT, e daí para baixo a posição deixa de ser certa
-    for (const k of ks.sort((a, b) => peso(d[b]) - peso(d[a]) || (J.poderDe(d[a].f) ?? 0) - (J.poderDe(d[b].f) ?? 0)).slice(0, ks.length - MAX_GUARDADOS * 0.9)) { if (!velho(d[k])) g.fora = { poder: Math.max(J.poderDe(d[k].f) ?? 0, agora - (g.fora?.em ?? 0) < VALE_POS ? g.fora.poder : 0), em: agora }; delete d[k]; }
+    for (const k of ks.sort((a, b) => peso(d[b]) - peso(d[a]) || (this.forca(d[a].f).poder ?? 0) - (this.forca(d[b].f).poder ?? 0)).slice(0, ks.length - MAX_GUARDADOS * 0.9)) { if (!velho(d[k])) g.fora = { poder: Math.max(this.forca(d[k].f).poder ?? 0, agora - (g.fora?.em ?? 0) < VALE_POS ? g.fora.poder : 0), em: agora }; delete d[k]; }
   }
   // ---- Posições: geral, por tipo e por Pokémon, entre todos os que o jogo mostra (P5, Shiny, à venda e os 50 do Pokémon Forte) ----
   // Até que nível cada lista foi lida para este recorte. Uma leitura geral também vale para um tipo ou uma espécie.
@@ -173,7 +188,7 @@ class Ranking {
   // Os que valem para posição, do maior poder para o menor. Refeito só quando a lista muda.
   ordenados() {
     if (this.guardado?.v === this.versao && Date.now() - this.guardado.em < 60e3) return this.guardado;
-    const agora = Date.now(); const l = Object.entries(this.guarda.get().p).filter(([, x]) => agora - x.em < VALE_POS).map(([k, x]) => ({ k, x, e: especieDe(x.f.speciesId).id, t: especieDe(x.f.speciesId).t, poder: J.poderDe(x.f) })).filter((y) => y.poder).sort((a, b) => b.poder - a.poder || String(a.k).localeCompare(b.k));
+    const agora = Date.now(); const l = Object.entries(this.guarda.get().p).filter(([, x]) => vale(x, agora)).map(([k, x]) => ({ k, x, e: especieDe(x.f.speciesId).id, t: especieDe(x.f.speciesId).t, poder: this.forca(x.f).poder })).filter((y) => y.poder).sort((a, b) => b.poder - a.poder || String(a.k).localeCompare(b.k));
     return (this.guardado = { v: this.versao, em: agora, l, certeza: new Map() });
   }
   // A nota geral, estilo carta de futebol: 100 é o 10º mais forte do servidor, e quem passa dele vira lenda (101, 102, 103…).
@@ -203,7 +218,7 @@ class Ranking {
     const escopo = f.tipo ? { tipo: f.tipo } : {}; const serve = (e) => (!f.tipo || especieDe(e).t.includes(f.tipo)) && (!f.nomes[0] || baixo(nomeDe(e)).includes(baixo(f.nomes[0])));
     const passa = () => { const n = this.lidos(escopo); for (const x of s.fontes) if (x.lista in n) n[x.lista] = Math.min(n[x.lista], x.fim ? 0 : x.ultimo ?? Infinity); return ['p5', 'shiny', 'rmt'].some((l) => { const y = s.fontes.find((z) => z.lista === l); return y && !y.fim && this.tetoDa(l, n, 'todos', serve) > poder; }); };
     for (let x = this.proxima(s); x && (!poder || passa()); x = this.proxima(s)) { await antes(); await this.lerPagina(s, x); }
-    s.pronta = true; s.novo = false; this.sumiram(s); this.enxugar(); this.guarda.set(this.guarda.get()); this.mudou();
+    s.pronta = true; s.novo = false; this.sumiram(s); this.enxugar(); this.gravar(); this.mudou();
   }
   // ---- Leitura completa, para o site: o geral, os 18 tipos e os Pokémons que mais aparecem. Devagar, deixando folga para você. ----
   async lerTudo({ tipos, porEspecie = 40, soRmt = false, cheia = null }) {
@@ -247,35 +262,75 @@ class Ranking {
         for (const x of Object.values(this.guarda.get().p)) if (x.a && x.em < em && serve(x.f) && (fim || x.f.level > ultimo)) this.saiu(x);
       }
       const d = this.guarda.get().p; for (const k of Object.keys(d)) if (d[k].saiu) delete d[k]; // só era conhecido pelo anúncio
-      this.guarda.get().rmt = { ...info, ...(toda ? { cheia: em, inteiro: completo } : {}) }; this.enxugar(); this.guarda.set(this.guarda.get()); this.mudou();
+      this.guarda.get().rmt = { ...info, ...(toda ? { cheia: em, inteiro: completo } : {}) }; this.enxugar(); this.gravar(); this.mudou();
       return this.guarda.get().rmt;
     } finally { this.lendoRmt = false; }
   }
+  // ---- Todos os Shiny e P5 do servidor, aos poucos: as duas listas do jogo de ponta a ponta, algumas páginas por vez, sempre de onde parou.
+  // Quem não aparece em duas voltas seguidas saiu da lista (foi solto ou evoluiu). ----
+  async varrer(paginas, parar = () => false) {
+    if (this.varrendo) return null; this.varrendo = true;
+    try {
+      const g = this.guarda.get(); const v = (g.varredura ??= { lista: 'shiny', pag: 0, em: Date.now(), antes: {}, totais: {}, feitas: {} }); let lidas = 0;
+      const pagina = async (lista, pag) => {
+        await this.consultas.folga?.(30, parar); if (parar()) return null;
+        const r = await this.consultas.lista({ lista, busca: '', tipos: [], soAVenda: false, ordem: 'recentes', criterios: [], pagina: pag }, true); const vendas = [];
+        for (const y of r.linhas) { this.ver(lista === 'p5' ? { ...y, potencia: y.potencia ?? 5 } : { ...y, shiny: true }, y.dono, { anuncio: y.anuncio, lista }); if (y.anuncio) vendas.push(y); }
+        if (vendas.length) this.aoVender(vendas); v.totais[lista] = r.total || v.totais[lista] || 0; lidas++; return r;
+      };
+      // os que chegaram depois do começo da volta estão no topo
+      for (const l of ['shiny', 'p5']) if ((l !== v.lista || v.pag > 0) && !await pagina(l, 0)) return null;
+      while (lidas < paginas) {
+        const r = await pagina(v.lista, v.pag); if (!r) return null; v.pag++;
+        if (r.linhas.length && r.linhas.length >= r.porPagina && v.pag * r.porPagina < r.total) continue;
+        const d = g.p; const antes = v.antes[v.lista]; const serve = (x) => (v.lista === 'shiny' ? x.f.shiny : !x.f.shiny && Number(x.f.potencia) >= 5);
+        if (antes) for (const [k, x] of Object.entries(d)) if (x.em < antes && serve(x)) delete d[k];
+        this.leu(`${v.lista}||`, 0, v.em); v.feitas[v.lista] = Date.now(); v.antes[v.lista] = v.em; v.lista = v.lista === 'shiny' ? 'p5' : 'shiny'; v.pag = 0; v.em = Date.now();
+        if (lidas > 2 && Object.values(v.feitas).length === 2 && Math.min(...Object.values(v.feitas)) > Date.now() - VOLTA_VALE) break; // as duas listas acabaram de ser lidas: descansa
+      }
+      return { lidas, ...v };
+    } finally { this.varrendo = false; this.enxugar(); this.gravar(); this.mudou(); }
+  }
+  // As duas listas inteiras já foram lidas há menos de um dia
+  varreu() { const f = this.guarda.get().varredura?.feitas ?? {}; return Math.min(f.shiny ?? 0, f.p5 ?? 0) > Date.now() - 24 * 3600e3; }
+  // Quantos dos Shiny e P5 do servidor já são conhecidos, para mostrar na tela
+  quantos() {
+    const g = this.ordenados(); const t = this.guarda.get().varredura?.totais ?? {}; if (!t.shiny && !t.p5) return null;
+    return (g.quantos ??= { lidos: g.l.filter(({ x }) => x.f.shiny || Number(x.f.potencia) >= 5).length, total: (t.shiny ?? 0) + (t.p5 ?? 0), completo: this.varreu() });
+  }
+  descansa() { const f = this.guarda.get().varredura?.feitas ?? {}; return Math.min(f.shiny ?? 0, f.p5 ?? 0) > Date.now() - VOLTA_VALE; }
   faltaCheia() { return !(Date.now() - (this.guarda.get().rmt?.cheia ?? 0) < CHEIA_VALE); }
   saiu(x) { delete x.a; if (x.l?.every((q) => q === 'rmt')) x.saiu = true; }
   // Vendas novas da Tabela de preços: quem foi vendido depois de visto não está mais no RMT
   vendidos(linhas) {
     const d = this.guarda.get().p; let n = 0;
     for (const l of linhas) { const k = `i${l?.pokemonId}`; const x = l?.pokemonId ? d[k] : null; if (!x?.a || !(Number(l.em) > x.em)) continue; this.saiu(x); if (x.saiu) delete d[k]; n++; }
-    if (n) { this.guarda.set(this.guarda.get()); this.mudou(); } return n;
+    if (n) { this.gravar(); this.mudou(); } return n;
   }
   // O que vai para o site: cada Pokémon com dono, números e preço, e até onde cada ranking é certo
-  paraSite(preco, figura = () => null) {
-    const { l } = this.ordenados(); const certo = { g: Math.min(300, l.filter((x) => x.poder >= this.certo({})).length), t: {}, e: {} };
-    for (const t of new Set(l.flatMap((x) => x.t))) certo.t[t] = Math.min(100, l.filter((x) => x.t.includes(t) && x.poder >= this.certo({ tipo: t })).length);
-    for (const e of new Set(l.map((x) => x.e))) certo.e[e] = Math.min(30, this.top5De(e).certos);
+  // Dois arquivos: "dados" abre o site rápido, com o topo de cada ranking; "todos" chega logo depois, com o resto (todos os Shiny, todos os P5 e quem está à venda)
+  // junto: tudo num arquivo só, para quem envia à mão
+  paraSite(preco, figura = () => null, { junto = false } = {}) {
+    const { l } = this.ordenados(); const certo = { g: Math.min(1000, l.filter((x) => x.poder >= this.certo({})).length), t: {}, e: {} };
+    for (const t of new Set(l.flatMap((x) => x.t))) certo.t[t] = Math.min(500, l.filter((x) => x.t.includes(t) && x.poder >= this.certo({ tipo: t })).length);
+    for (const e of new Set(l.map((x) => x.e))) certo.e[e] = Math.min(300, this.top5De(e).certos);
     const agora = Date.now(); const aVenda = (x) => x.a && agora - x.em < ANUNCIO_VALE; const conta = {}; const cabe = (k, n) => (conta[k] = (conta[k] ?? 0) + 1) <= n;
-    // vai quem aparece em algum ranking do site (300 no geral, 100 por tipo e 30 por Pokémon) e quem está à venda
-    const vao = l.filter((x) => [cabe('g', 300), ...x.t.map((t) => cabe(t, 100)), cabe(x.e, 30)].some(Boolean) || aVenda(x.x));
-    const nomes = {}; const figs = {}; const linhas = vao.map(({ x, e, t, poder }) => {
-      if (!nomes[e]) { const w = pesosDosIvs(e); const comum = comumDe(e); nomes[e] = [nomeDe(e), t, J.ehMega(e) ? 2 : J.caminhos(e).length ? 1 : 0, J.familia(comum)[0] ?? comum, w?.pesos ?? null, w?.especial ? 1 : 0, especieDe(e).b.slice(0, 6), J.quadruplo(e) ? 4 : 1]; }
-      const s = x.f.shiny ? 's' : ''; figs[`${e}${s}`] ??= figura(e, !!x.f.shiny); const p = temIvs(x.f) ? preco(x.f) : null; const m = p?.melhor; const nota = J.notaCerta(x.f);
-      const v = m ? [m === 'orb' ? 1 : 0, tres(p[m].justo), tres(p[m].baixo), tres(p[m].alto), p[m].raro ? 2 : p[m].confianca === 'baixa' ? 1 : 0] : 0; const u = m && p[m].propria ? [p[m].propria.m === 'orb' ? 1 : 0, p[m].propria.v, p[m].propria.dito ? 0 : p[m].propria.em] : 0; const venda = aVenda(x); const naMoeda = venda ? p?.[x.a.moeda] : null;
-      return { e, d: x.d ?? 0, n: x.f.level, o: nota === null ? 0 : Math.round(nota * 1000) / 1000, w: Math.round(poder), p: Number(x.f.potencia) || 0, s: x.f.shiny ? 1 : 0, r: x.f.refinoTotal || 0, i: temIvs(x.f) ? STATS.map((q) => Number(x.f.ivs[q])) : 0, q: temIvs(x.f) ? Math.round(x.f.quality * 1000) / 1000 || 0 : 0, v, u, a: venda ? [x.a.moeda === 'orb' ? 1 : 0, x.a.preco, Math.round(x.em / 60e3) * 60e3] : 0, j: naMoeda?.justo ? [tres(naMoeda.justo), naMoeda.confianca === 'baixa' ? 1 : 0] : 0 };
-    });
-    // em colunas pesa bem menos do que repetir o nome de cada campo em milhares de linhas; 0 é "não tem"
-    const col = Object.fromEntries(['e', 'd', 'n', 'o', 'w', 'p', 's', 'r', 'i', 'q', 'v', 'u', 'a', 'j'].map((k) => [k, linhas.map((x) => x[k])]));
-    return { versao: 3, em: l.reduce((m, x) => Math.max(m, x.x.em), 0), rmt: this.guarda.get().rmt ?? null, ref: this.referencia(), certo, nomes, figs, col };
+    const topo = []; const resto = []; for (const x of l) ([junto, cabe('g', 300), ...x.t.map((t) => cabe(t, 100)), cabe(x.e, 10)].some(Boolean) || (x.x.f.shiny && Number(x.x.f.potencia) >= 5) ? topo : resto).push(x);
+    const cabem = MAX_SITE - topo.length; const vao = resto.length <= cabem ? resto : resto.map((x) => [aVenda(x.x) ? 0 : Number(x.x.f.potencia) >= 5 ? 1 : 2, x]).sort((a, b) => a[0] - b[0]).slice(0, cabem).map((x) => x[1]);
+    const em = l.reduce((m, x) => Math.max(m, x.x.em), 0); const jaTem = { nomes: {}, figs: {} };
+    const monta = (lista) => {
+      const nomes = {}; const figs = {}; const linhas = lista.map(({ x, e, t, poder }) => {
+        if (!jaTem.nomes[e]) { const w = pesosDosIvs(e); const comum = comumDe(e); jaTem.nomes[e] = nomes[e] = [nomeDe(e), t, J.ehMega(e) ? 2 : J.caminhos(e).length ? 1 : 0, J.familia(comum)[0] ?? comum, w?.pesos ?? null, w?.especial ? 1 : 0, especieDe(e).b.slice(0, 6), J.quadruplo(e) ? 4 : 1]; }
+        const s = x.f.shiny ? 's' : ''; if (!(`${e}${s}` in jaTem.figs)) jaTem.figs[`${e}${s}`] = figs[`${e}${s}`] = figura(e, !!x.f.shiny) ?? null; const p = temIvs(x.f) ? preco(x.f, lista === vao && !aVenda(x)) : null; const m = p?.melhor; const { nota } = this.forca(x.f);
+        const v = m ? [m === 'orb' ? 1 : 0, tres(p[m].justo), tres(p[m].baixo), tres(p[m].alto), p[m].raro ? 2 : p[m].confianca === 'baixa' ? 1 : 0] : 0; const u = m && p[m].propria ? [p[m].propria.m === 'orb' ? 1 : 0, p[m].propria.v, p[m].propria.dito ? 0 : p[m].propria.em] : 0; const venda = aVenda(x); const naMoeda = venda ? p?.[x.a.moeda] : null;
+        return { e, d: x.d ?? 0, n: x.f.level, o: nota === null ? 0 : Math.round(nota * 1000) / 1000, w: Math.round(poder), p: Number(x.f.potencia) || 0, s: x.f.shiny ? 1 : 0, r: x.f.refinoTotal || 0, i: temIvs(x.f) ? STATS.map((q) => Number(x.f.ivs[q])) : 0, q: temIvs(x.f) ? Math.round(x.f.quality * 1000) / 1000 || 0 : 0, v, u, a: venda ? [x.a.moeda === 'orb' ? 1 : 0, x.a.preco, Math.round(x.em / 60e3) * 60e3] : 0, j: naMoeda?.justo ? [tres(naMoeda.justo), naMoeda.confianca === 'baixa' ? 1 : 0] : 0, h: Math.floor((em - x.em) / 3600e3) };
+      });
+      // em colunas pesa bem menos do que repetir o nome de cada campo em milhares de linhas; 0 é "não tem"
+      return { nomes, figs, col: Object.fromEntries(['e', 'd', 'n', 'o', 'w', 'p', 's', 'r', 'i', 'q', 'v', 'u', 'a', 'j', 'h'].map((k) => [k, linhas.map((x) => x[k])])) };
+    };
+    const { totais = {}, feitas = {} } = this.guarda.get().varredura ?? {};
+    const dados = { versao: 3, em, rmt: this.guarda.get().rmt ?? null, listas: { shiny: totais.shiny ?? 0, p5: totais.p5 ?? 0, feitas }, ref: this.referencia(), certo, todos: vao.length, ...monta(topo) };
+    return { dados, todos: { versao: 3, em, ...monta(vao) } };
   }
   todosAnuncios() { return Object.values(this.guarda.get().p).filter((x) => x.a && Date.now() - x.em < ANUNCIO_VALE && temIvs(x.f)).map((x) => ({ f: x.f, preco: x.a.preco, moeda: x.a.moeda })); }
   // Os anúncios de uma espécie que estavam no RMT na última leitura

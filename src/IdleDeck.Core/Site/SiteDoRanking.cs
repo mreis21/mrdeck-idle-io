@@ -9,12 +9,14 @@ namespace IdleDeck.Core.Site;
 
 /// <summary>
 /// Envia o arquivo de dados do site do ranking para o GitHub de quem cuida dele. Usa a chave que a própria pessoa criou lá, que só abre um
-/// repositório. O arquivo fica sozinho no ramo <c>dados</c>, sempre com um único envio, para o histórico do repositório não crescer.
+/// repositório. Os arquivos ficam sozinhos no ramo <c>dados</c>, sempre com um único envio, para o histórico do repositório não crescer.
 /// </summary>
 public sealed class SiteDoRanking(HttpClient http, string api = "https://api.github.com", string repositorio = "mreis21/mrdeck-idle-io")
 {
     public const string Ramo = "dados";
     public const string Arquivo = "dados.json";
+    /// <summary>O resto do ranking, que o site abre logo depois do primeiro.</summary>
+    public const string ArquivoDeTodos = "todos.json";
 
     /// <summary>Confere se a chave abre o repositório e pode escrever nele. Nulo quando está tudo certo; senão, o que dizer para a pessoa.</summary>
     public async Task<string?> ConferirAsync(string chave, CancellationToken cancel = default)
@@ -28,13 +30,13 @@ public sealed class SiteDoRanking(HttpClient http, string api = "https://api.git
         return codigo == HttpStatusCode.Created ? null : "A chave abre o repositório, mas não pode escrever. Em Permissions, deixe Contents como Read and write.";
     }
 
-    /// <summary>Troca o arquivo de dados. Nulo quando deu certo; senão, o que dizer para a pessoa.</summary>
-    public async Task<string?> EnviarAsync(string chave, string json, CancellationToken cancel = default)
+    /// <summary>Troca os arquivos de dados, os dois no mesmo envio. Nulo quando deu certo; senão, o que dizer para a pessoa.</summary>
+    public async Task<string?> EnviarAsync(string chave, string json, string? todos = null, CancellationToken cancel = default)
     {
-        var (codigo, corpo) = await PedirAsync(HttpMethod.Post, "/git/trees", chave, new JsonObject
-        {
-            ["tree"] = new JsonArray(new JsonObject { ["path"] = Arquivo, ["mode"] = "100644", ["type"] = "blob", ["content"] = json }),
-        }, cancel);
+        static JsonObject Folha(string nome, string texto) => new() { ["path"] = nome, ["mode"] = "100644", ["type"] = "blob", ["content"] = texto };
+        var folhas = new JsonArray(Folha(Arquivo, json));
+        if (!string.IsNullOrEmpty(todos)) folhas.Add(Folha(ArquivoDeTodos, todos));
+        var (codigo, corpo) = await PedirAsync(HttpMethod.Post, "/git/trees", chave, new JsonObject { ["tree"] = folhas }, cancel);
         if (codigo != HttpStatusCode.Created) return Motivo(codigo);
         (codigo, corpo) = await PedirAsync(HttpMethod.Post, "/git/commits", chave, new JsonObject
         {

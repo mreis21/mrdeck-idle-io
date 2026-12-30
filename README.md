@@ -2,7 +2,7 @@
 
 **Ranking, mercado e PvP do [pokeidle.io](https://pokeidle.io) num programa para Windows, com até quatro contas abertas.** Gratuito e de código aberto, feito por Mreis21.
 
-## [⬇ Baixar o instalador (versão 3.7.1, 52 MB)](https://github.com/mreis21/mrdeck-idle-io/raw/instalador/MRdeck-Idle-IO-Instalador-3.7.1.exe)
+## [⬇ Baixar o instalador (versão 3.8.0, 52 MB)](https://github.com/mreis21/mrdeck-idle-io/raw/instalador/MRdeck-Idle-IO-Instalador-3.8.0.exe)
 
 ## [Ver o ranking na internet, sem instalar nada](https://mreis21.github.io/mrdeck-idle-io/)
 
@@ -36,13 +36,13 @@
 
 ## Instalar
 
-1. [Baixe o instalador](https://github.com/mreis21/mrdeck-idle-io/raw/instalador/MRdeck-Idle-IO-Instalador-3.7.1.exe).
+1. [Baixe o instalador](https://github.com/mreis21/mrdeck-idle-io/raw/instalador/MRdeck-Idle-IO-Instalador-3.8.0.exe).
 2. Abra o arquivo. A instalação é só para o seu usuário e não pede administrador.
 3. O Windows pode mostrar **"O Windows protegeu seu PC"**, porque o instalador não tem assinatura digital paga. Clique em **Mais informações** e em **Executar assim mesmo**.
 
 Precisa de Windows 10 ou 11 de 64 bits, com o [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) (o Windows 11 já vem com ele). Quem tem uma versão antiga instala por cima: contas, preços e histórico continuam.
 
-SHA-256 do instalador: `db0d6dd49b9d0fb4ce7c95f35c8709daa70f4620f6595f54e528ec3ea9960867`
+SHA-256 do instalador: `60252980b782c6576031b2a69903e1da450024175e6186c22b630ba2509f7e2f`
 
 ## Privacidade
 
@@ -69,7 +69,7 @@ Fica no ramo [`gh-pages`](https://github.com/mreis21/mrdeck-idle-io/tree/gh-page
 cd central && npm ci && node test/unidade.test.js && node montar.js && cd ..
 (cd instalador && npm install)
 export BK_LIBS=/caminho/do/pacote/lib/app OUT=/tmp/mrdeck
-./compilar.sh 3.7.1 && (cd instalador && sh montar.sh 3.7.1)
+./compilar.sh 3.8.0 && (cd instalador && sh montar.sh 3.8.0)
 ```
 
 ## Créditos e licença

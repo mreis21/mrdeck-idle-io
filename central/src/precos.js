@@ -50,7 +50,7 @@ class Precos extends EventEmitter {
   }
   // Vendas ou anúncios novos: os vizinhos de cada preço entram na hora. O modelo do mercado inteiro, que é pesado e quase não se mexe com
   // algumas vendas a mais, só é refeito de 2 em 2 horas ou quando as vendas crescem 3%; o dos raros, que são poucos, é refeito sempre.
-  mudou(tudo = false) { this.versao++; const m = this.cacheModelos; if (tudo || !m || Date.now() - m.feito > MODELO_VALE || this.vendas.total() > m.vendas * 1.03 || this.vendas.total() < m.vendas) this.cacheModelos = null; else m.raros = null; this.cacheAnalise = null; this.cacheCambio = null; this.cacheOport = null; this.cacheItens = null; this.emit('mudou'); }
+  mudou(tudo = false) { this.versao++; const m = this.cacheModelos; if (tudo || !m || Date.now() - m.feito > MODELO_VALE || this.vendas.total() > m.vendas * 1.03 || this.vendas.total() < m.vendas) this.cacheModelos = null; else m.raros = null; this.cacheAnalise = null; this.cacheMaior = null; this.cacheCambio = null; this.cacheOport = null; this.cacheItens = null; this.emit('mudou'); }
 
   cambio() { return (this.cacheCambio ??= { v: N.cambio(this.vendas.itens) }).v; }
   // "Agora" para as contas de preço: com a planilha parada, a venda de ontem ainda é a mais nova que se conhece
@@ -86,11 +86,18 @@ class Precos extends EventEmitter {
     if (!teto || teto.preco >= x.justo || teto.preco < x.justo * 0.2) return x; // por menos de um quinto, é troca combinada ou isca
     return { ...x, semTeto: x.justo, justo: teto.preco, logo: Math.min(x.logo ?? x.baixo, teto.preco), baixo: Math.min(x.baixo, teto.preco), alto: Math.max(teto.preco, Math.min(x.alto, Math.round(teto.preco * 1.1))), teto };
   }
+  // O maior valor em coins que o mercado paga (99,9% das vendas saem por menos). Acima dele a conta em coins só estica uma reta onde ninguém
+  // vende: em dezembro de 2026, nenhum dos 55 P5 vendidos acima do nível 4.000 saiu em coins, e a conta dava centenas de bilhões.
+  maiorCoins() {
+    return (this.cacheMaior ??= { v: (() => { const l = []; for (const vs of this.vendas.porEspecie.values()) for (const v of vs) if (v.m === 'gold') l.push(v.v); return l.length < 500 ? Infinity : l.sort((a, b) => a - b)[Math.floor(l.length * 0.999)]; })() }).v;
+  }
+  semCoins(gold, orb) { return gold.justo !== null && orb.justo !== null && gold.justo > this.maiorCoins(); }
   // Nas duas moedas, com o que sobra depois da taxa. Shiny só é vendido em gemas.
   precosDe(ficha) {
     const de = (m) => { const x = this.preco(comIvs(ficha), m); return { justo: x.justo, logo: x.logo ?? x.baixo, baixo: x.baixo, alto: x.alto, n: x.n, confianca: x.confianca, raro: x.raro || undefined, propria: x.propria || undefined, teto: x.teto, recebe: x.justo === null ? null : N.liquido(x.justo, m) }; };
     const nada = { justo: null, logo: null, baixo: null, alto: null, n: 0, confianca: 'nenhuma', recebe: null };
     const r = { gold: ficha.shiny ? nada : de('gold'), orb: de('orb') };
+    if (this.semCoins(r.gold, r.orb)) r.gold = nada;
     r.melhor = this.melhorMoeda(r.gold, r.orb);
     return r;
   }
@@ -119,7 +126,7 @@ class Precos extends EventEmitter {
     if (ficha?.id) alvo.pid = ficha.id;
     const r = { ficha, avisos, especie: e, nome: nomeDe(e), alvo, vendas: vendas.length, cambio: this.cambio(), modelo: !!this.modelos().gold };
     for (const m of ['gold', 'orb']) { const x = this.preco(alvo, m); r[m] = { ...x, recebe: x.justo === null ? null : N.liquido(x.justo, m) }; }
-    if (s) r.gold = { ...r.gold, justo: null, recebe: null, n: 0, exemplos: [] };
+    if (s || this.semCoins(r.gold, r.orb)) r.gold = { ...r.gold, justo: null, recebe: null, n: 0, exemplos: [] };
     const firme = { alta: 3, media: 2, baixa: 1 };
     const mm = s || r.gold.justo === null || (firme[r.orb.confianca] ?? 0) > (firme[r.gold.confianca] ?? 0) ? 'orb' : 'gold';
     const g = R.grupoDe(alvo); const proprio = g && mm === 'orb' ? this.modelos().raros[g] : null; const modelo = this.modelos()[mm]; const cheio = r[mm].semTeto ?? r[mm].justo;
