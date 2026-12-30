@@ -33,7 +33,7 @@ function lerNoJogo(SITE) {
   function ouve(e) {
     if (typeof e.data !== 'string' || !e.data.startsWith('{"t":"market"')) return; let m; try { m = JSON.parse(e.data); } catch { return; }
     if (m.aba !== 'vitrine' || (Number(m.pagina) || 0) !== pag) return; clearTimeout(prazo); const l = Array.isArray(m.linhas) ? m.linhas : [];
-    lotes.push({ mrdeck: 'rmt', pagina: pag, total: Number(m.total) || 0, linhas: l.filter((x) => x && x.ficha).map((x) => { const f = x.ficha; const v = f.ivs || {}; return { e: f.speciesId, d: x.dono || x.vendedor || x.nick, n: f.level, o: f.nota, p: f.potencia, s: f.shiny ? 1 : 0, q: f.quality, r: f.refinoTotal, w: f.poder, i: [v.hp, v.atk, v.def, v.spAtk, v.spDef, v.speed], a: [x.moeda === 'orb' ? 1 : 0, x.preco] }; }) });
+    lotes.push({ mrdeck: 'rmt', pagina: pag, total: Number(m.total) || 0, linhas: l.filter((x) => x && x.ficha).map((x) => { const f = x.ficha; const v = f.ivs || {}; return { e: f.speciesId, d: x.dono || x.vendedor || x.nick, n: f.level, o: f.nota, p: f.potencia, s: f.shiny ? 1 : 0, q: f.quality, r: f.refinoTotal, w: f.poder, z: f.tmElemental ? 1 : 0, i: [v.hp, v.atk, v.def, v.spAtk, v.spDef, v.speed], a: [x.moeda === 'orb' ? 1 : 0, x.preco] }; }) });
     entrega(); pag++; const cada = Number(m.porPagina) || 24;
     if (!l.length || pag * cada >= (Number(m.total) || 0) || pag >= 60) fim('Pronto. Os preços estão no site.'); else prazo = setTimeout(pede, 1300);
   }

@@ -38,11 +38,20 @@ const somaDe = (b, i, q) => i.reduce((s, v, j) => s + (b[j] + 2 * v) * q ** EXPO
 // na conta do jogo e quanto os jogadores pagam por ela: testados em 24 mil vendas, põem os Pokémons numa ordem bem mais perto do que o mercado paga.
 const PONTOS = { nivel: 12, pot: [0, 2, 4, 8, 24], shiny: 30, juntos: 8, qualidade: 15, ivs: 15, especie: 10 };
 const daEspecie = new Map();
-function doBicho(e) { // a força da espécie nascendo mediana (IVs 16, qualidade 1,3), que dá os pontos dela
-  let y = daEspecie.get(e); if (y) return y; const [, , , , pesos, , b, l] = D.nomes[e]; const soma = somaDe(b, [16, 16, 16, 16, 16, 16], 1.3) * l; const forca = Math.max(0, Math.log(soma / 408) / LN);
-  y = { pesos: pesos ?? [1, 1, 1, 1, 1, 1], soma, pontos: Math.max(0, PONTOS.especie + (PONTOS.nivel / Math.LN2) * Math.log((forca + 0.36) / 0.69)) }; daEspecie.set(e, y); return y;
+// Quais IVs cada espécie usa (ivs.js). Cada uma tem 13 letras sem Z-Move, 13 com ele no físico e 13 no especial: seis pesos de 0 a 100, a parte
+// do dano que é especial e seis algarismos: 2 usa, 1 ajuda pouco, 0 não usa. Quem ainda evolui já vem com os da forma final.
+const usos = new Map(); const numero = (c) => (c === '!' ? 92 : c.charCodeAt(0)) - 48;
+function usoDe(x) {
+  const k = `${x.e}|${x.z ?? 0}`; let u = usos.get(k); if (u) return u; const t = USO[x.e]?.slice((x.z ?? 0) * 13, (x.z ?? 0) * 13 + 13);
+  if (t?.length === 13) { const n = [...t]; u = { pesos: n.slice(0, 6).map(numero), especial: numero(n[6]) / 100, uso: n.slice(7).map(Number) }; } else { // espécie que o jogo acabou de criar
+    const p = D.nomes[x.e]?.[4] ?? [100, 50, 50, 50, 50, 8]; u = { pesos: p, especial: D.nomes[x.e]?.[5] ? 1 : 0, uso: p.map((v, i) => (i === 5 ? 1 : v >= 35 ? 2 : v >= 15 ? 1 : 0)) }; }
+  usos.set(k, u); return u;
 }
-const noLugar = (x) => { const { pesos } = doBicho(x.e); return pesos.reduce((t, p, i) => t + p * x.i[i], 0) / pesos.reduce((t, p) => t + p, 0); }; // de 1 a 32: a média dos IVs, contando mais os que ele usa
+function doBicho(e) { // a força da espécie nascendo mediana (IVs 16, qualidade 1,3), que dá os pontos dela
+  let y = daEspecie.get(e); if (y) return y; const [, , , , , , b, l] = D.nomes[e]; const soma = somaDe(b, [16, 16, 16, 16, 16, 16], 1.3) * l; const forca = Math.max(0, Math.log(soma / 408) / LN);
+  y = { soma, pontos: Math.max(0, PONTOS.especie + (PONTOS.nivel / Math.LN2) * Math.log((forca + 0.36) / 0.69)) }; daEspecie.set(e, y); return y;
+}
+const noLugar = (x) => { const { pesos } = usoDe(x); return pesos.reduce((t, p, i) => t + p * x.i[i], 0) / pesos.reduce((t, p) => t + p, 0); }; // de 1 a 32: a média dos IVs, contando mais os que ele usa
 function partes(x) {
   const y = doBicho(x.e); const l = { nivel: PONTOS.nivel * Math.log2(1 + x.n / 1000), especie: y.pontos };
   if (!x.i || !x.q) return { ...l, nascimento: Math.max(0, 15 + 30 * Math.log((408 * Math.exp((LN * x.w) / (10 * x.n))) / y.soma)) }; // o jogo não mostra os IVs: a força dele diz quanto nasceu bem
@@ -56,7 +65,7 @@ const poderDe = (x) => { const [, , , , , , b, l] = D.nomes[x.e]; return x.i && 
 let D = null; let L = []; let porTipo; let porEspecie; let porDono; let PLACAR = null;
 function preparar(d) {
   D = d; PLACAR = null; daEspecie.clear(); porTipo = new Map(); porEspecie = new Map(); porDono = new Map(); const junta = (m, k, x) => { const l = m.get(k); if (l) l.push(x); else m.set(k, [x]); };
-  L = d.linhas.map((x) => { const [nome, tipos, evo, fam, pesos, esp] = d.nomes[x.e]; const y = { ...x, nome, tipos, evo, fam, pesos, esp }; y.nota = somar(partes(y)); y.g = Math.max(1, Math.round(y.nota)); return y; }).sort((a, b) => b.nota - a.nota || b.w - a.w);
+  L = d.linhas.map((x) => { const [nome, tipos, evo, fam] = d.nomes[x.e]; const y = { ...x, nome, tipos, evo, fam }; y.nota = somar(partes(y)); y.g = Math.max(1, Math.round(y.nota)); return y; }).sort((a, b) => b.nota - a.nota || b.w - a.w);
   L.forEach((y, i) => { y.k = i; for (const t of y.tipos) junta(porTipo, t, y); junta(porEspecie, y.e, y); if (y.d) junta(porDono, limpa(y.d), y); });
   const marca = (l, qual) => l.forEach((x, i) => { (x.lug ??= []).push({ ...qual, pos: i + 1 }); });
   marca(L, { onde: 'Geral', curto: 'geral', f: {} });
@@ -91,12 +100,11 @@ function boneco(x, alvo, lugar = 0) {
 const ico = (pos, larg = 22) => { if (!(pos >= 1 && pos <= 3)) return null; const [img, w, a] = ARTE[pos === 1 ? 'coroa' : pos === 2 ? 'prata' : 'bronze']; return h('img.ico', { src: img, alt: '', width: larg, height: Math.round((larg * a) / w) }); };
 const tipoChip = (t) => h('span.tipo', { style: `--cor:${TIPOS[t][1]}` }, TIPOS[t][0]);
 
-// ---- IVs que importam ----
-const peso = (x, i) => { const p = x.pesos?.[i] ?? 50; return p >= 50 ? 2 : p >= 25 ? 1 : 0; };
-const nivelIv = (v) => (v >= 26 ? 'otimo' : v >= 19 ? 'bom' : v >= 11 ? 'medio' : 'baixo');
-const NIVEL_IV = { otimo: 'ótimo', bom: 'bom', medio: 'mediano', baixo: 'baixo' };
-const PESO_IV = ['quase não pesa', 'ajuda', 'importa muito'];
-const ivsDaCarta = (x) => (x.i ? h('span.ivs', null, x.i.map((v, i) => h('span', { class: `w${peso(x, i)} ${nivelIv(v)}`, title: `${IVS[i][1]}: ${v} de 32, ${PESO_IV[peso(x, i)]}` }, h('b', null, String(v)), h('small', null, IVS[i][0])))) : h('span.ivs.sem', null, 'O jogo não mostra os IVs deste'));
+// ---- IVs que ele usa ----
+// Topado (31 ou 32) brilha dourado e muito alto (27 a 30) brilha azul, mas só onde aquele Pokémon usa. Um 32 num ataque que ele não usa fica apagado.
+const corIv = (v, uso) => (uso === 0 ? 'nada' : uso === 1 ? 'pouco' : v >= 31 ? 'topo' : v >= 27 ? 'alto' : v >= 19 ? 'bom' : v <= 10 ? 'ruim' : 'meio');
+const DIZ_IV = { topo: 'topado', alto: 'muito alto', bom: 'bom', meio: 'mediano', ruim: 'baixo', nada: 'quase não usa', pouco: 'ajuda pouco' };
+const ivsDaCarta = (x) => { if (!x.i) return h('span.ivs.sem', null, 'O jogo não mostra os IVs deste'); const { uso } = usoDe(x); return h('span.ivs', null, x.i.map((v, i) => { const c = corIv(v, uso[i]); return h('span', { class: `iv-${c}`, title: `${IVS[i][1]}: ${v} de 32, ${DIZ_IV[c]}` }, h('b', null, String(v)), h('small', null, IVS[i][0])); })); };
 
 // ---- A carta ----
 const notaDe = (x) => h('span.nota', null, h('b', null, String(x.g)), h('small', null, titulo(x.g)));
@@ -203,7 +211,7 @@ function ranking() {
   const lista = h('div.grade'); const mais = h('div.centro');
   const pintar = () => { lista.replaceChildren(...l.slice(0, mostrar).map((x, i) => carta(x, `${I(i + 1)}º`, i < premia ? i + 1 : 0))); mais.replaceChildren(...(l.length > mostrar ? [h('button', { type: 'button', onclick: () => { mostrar += 36; pintar(); } }, `Ver mais ${Math.min(36, l.length - mostrar)}`)] : [])); };
   pintar(); const mexeu = Object.keys(PADRAO).some((k) => F[k] !== PADRAO[k]);
-  return [arena(l, esp, premia), filtros(esp), h('div.legenda', null, h('p', null, 'IV aceso é o que importa para aquele Pokémon: ', h('b.otimo', null, 'verde'), ' está alto, ', h('b.baixo', null, 'vermelho'), ' está baixo. ', h('a', { href: '#ajuda' }, 'Como ler a carta')), mexeu ? h('button.link', { type: 'button', onclick: () => muda({ ...PADRAO }) }, 'Limpar filtros') : null),
+  return [arena(l, esp, premia), filtros(esp), h('div.legenda', null, h('p', null, h('b.ivv.iv-topo', null, '32'), ' é IV topado e ', h('b.ivv.iv-alto', null, '28'), ' é muito alto. Só brilha o que aquele Pokémon usa; o apagado não ajuda ele. ', h('a', { href: '#ajuda' }, 'Como ler a carta')), mexeu ? h('button.link', { type: 'button', onclick: () => muda({ ...PADRAO }) }, 'Limpar filtros') : null),
     falta ? h('p.nota1', null, falta) : null,
     l.length ? [lista, mais] : F.moeda ? h('div.vazio', null, nadaCabe()) : h('div.vazio', null, h('p', null, 'Nenhum Pokémon com esses filtros.'), h('button', { type: 'button', onclick: () => muda({ ...PADRAO }) }, 'Limpar filtros'))];
 }
@@ -221,10 +229,17 @@ function porque(x) {
   return h('section', null, h('h2', null, `Por que a nota é ${x.g}`), h('p', null, 'É a soma dos pontos de cada parte. ', x.g > 100 ? `Passou de ${x.g >= 110 ? '110, é Mítico' : '100, é Lenda'}. ` : '', 'O nível não tem teto: quanto mais ele sobe, mais a nota cresce.'),
     h('table.contas.pontos', null, h('tbody', null, linhas), h('tfoot', null, h('tr', null, h('th', { scope: 'row' }, 'Nota'), h('td'), h('td'), h('td.n', null, h('b', null, String(x.g)))))), h('p.fraco', null, `No jogo ele tem ${I(x.w)} de poder${x.r ? `, já com o refino +${x.r}` : ''}, o ${I(poder)}º maior.`));
 }
+const LADO = { e: 'Ataque Especial', f: 'Ataque físico', m: 'os dois ataques' };
+function doQueBate(x) {
+  const u = usoDe(x); const v = VIRA[x.e]; const esp = Math.round(u.especial * 100); const z = x.z ? ', já com o Z-Move' : '';
+  if (v?.length > 1) { const por = {}; for (const t of v) (por[t[0]] ??= []).push(t.slice(1)); const l = Object.entries(por).map(([k, n]) => `${juntar(n)} ${n.length > 1 ? 'usam' : 'usa'} ${LADO[k]}`); return l.length > 1 ? `Depende do que ele virar: ${l.join('; ')}.` : `Vira ${v.map((t) => t.slice(1)).join(' ou ')}, que ${v[0][0] === 'm' ? 'usa os dois ataques' : `bate de ${LADO[v[0][0]]}`}.`; }
+  const quem = v ? `Vira ${v[0].slice(1)}, que` : x.nome; return u.uso[1] === 2 && u.uso[3] === 2 ? `${quem} usa os dois ataques: ${100 - esp}% do dano é físico e ${esp}% é especial${z}.` : esp >= 50 ? `${quem} bate de Ataque Especial: ${esp}% do dano sai dele${z}.` : `${quem} bate de Ataque físico: ${esp ? `${100 - esp}% do dano` : 'todo o dano'} sai dele${z}.`;
+}
 function quaisIvs(x) {
-  if (!x.i) return null; const o = [0, 1, 2, 3, 4, 5].sort((a, b) => (x.pesos?.[b] ?? 0) - (x.pesos?.[a] ?? 0)); const fortes = o.filter((i) => peso(x, i) === 2); const falhas = fortes.filter((i) => x.i[i] < 19);
-  return h('section', null, h('h2', null, 'IVs que importam para ele'), h('p', null, `${x.nome} bate de ${x.esp ? 'Ataque Especial' : 'Ataque físico'}. O que mais pesa é ${juntar(fortes.map((i) => IVS[i][1]))}. `, falhas.length ? `Neste, ${juntar(falhas.map((i) => IVS[i][1]))} ${falhas.length === 1 ? 'veio abaixo' : 'vieram abaixo'} do que ele pede.` : 'Neste, todos vieram bons.'),
-    h('table.contas.civs', null, h('tbody', null, o.map((i) => h('tr', { class: `w${peso(x, i)}` }, h('th', { scope: 'row' }, IVS[i][1]), h('td', null, barra(x.i[i], 32, nivelIv(x.i[i]))), h('td', null, h('b', null, String(x.i[i])), ' de 32'), h('td', null, peso(x, i) ? h('span', { class: nivelIv(x.i[i]) }, NIVEL_IV[nivelIv(x.i[i])]) : '', h('small', null, PESO_IV[peso(x, i)])))))));
+  if (!x.i) return null; const { pesos, uso } = usoDe(x); const o = [0, 1, 2, 3, 4, 5].sort((a, b) => uso[b] - uso[a] || pesos[b] - pesos[a]); const usa = o.filter((i) => uso[i] === 2); const falhas = usa.filter((i) => x.i[i] <= 10); const topos = usa.filter((i) => x.i[i] >= 31);
+  const atoa = [1, 3].filter((i) => uso[i] === 0 && x.i[i] >= 22);
+  return h('section', null, h('h2', null, 'IVs que ele usa'), h('p', null, `${doQueBate(x)} `, topos.length ? `Tem ${juntar(topos.map((i) => IVS[i][1]))} no topo. ` : '', falhas.length ? `Está baixo em ${juntar(falhas.map((i) => IVS[i][1]))}, e isso faz falta. ` : '', atoa.map((i) => `O ${x.i[i]} de ${IVS[i][1]} não ajuda: ${VIRA[x.e] ? 'na forma final, ' : ''}quase todo o dano dele sai do outro ataque.`).join(' ')),
+    h('table.contas.civs', null, h('tbody', null, o.map((i) => { const c = corIv(x.i[i], uso[i]); return h('tr', { class: `iv-${c}` }, h('th', { scope: 'row' }, IVS[i][1]), h('td', null, barra(x.i[i], 32, `iv-${c}`)), h('td', null, h('b.ivv', null, String(x.i[i])), h('span.de32', null, ' de 32')), h('td', null, uso[i] === 2 ? DIZ_IV[c] : i === 1 || i === 3 ? DIZ_IV[c] : i === 5 ? 'ajuda pouco' : 'já tem de sobra')); }))));
 }
 function preco(x) {
   const n = negocio(x); const dif = n === null ? null : Math.round((n - 1) * 100);
@@ -240,7 +255,7 @@ function abrir(x) {
     h('button.fechar', { type: 'button', 'aria-label': 'Fechar', onclick: () => d.close() }, '×'), h('div.verso', null, h('h1', { id: 'tit' }, x.nome), h('p.sub', null, x.tipos.map(tipoChip), h('span', null, `${[x.p ? `P${x.p}` : '', x.s ? 'shiny' : '', `nível ${I(x.n)}`, x.o ? `nota do jogo ${dec(x.o)}` : ''].filter(Boolean).join(', ')}`)),
       h('p.dono', null, 'De ', x.d ? h('a', { href: `#treinador/${encodeURIComponent(x.d)}`, onclick: () => d.close() }, x.d) : 'dono não mostrado', x.h >= 24 ? h('small', null, `visto no jogo há ${plural(Math.round(x.h / 24), 'dia', 'dias')}`) : null),
       h('ul.lugares', null, x.lug.map((l) => h('li', null, h('a', { href: paraEndereco({ ...PADRAO, ...l.f }), class: l.pos <= 5 ? `t${Math.min(l.pos, 4)}` : '', onclick: () => d.close() }, ico(l.pos, 26), h('b', null, `${I(l.pos)}º`), h('span', null, l.onde))))),
-      preco(x), quaisIvs(x), porque(x))));
+      preco(x), quaisIvs(x), porque(x), TEM_PAGINA[x.e] ? h('p', null, h('a', { href: `pokemon/${TEM_PAGINA[x.e]}` }, `Quanto vale um ${x.nome} em cada nível`)) : null)));
   d.setAttribute('aria-labelledby', 'tit'); if (!d.open) d.showModal(); d.scrollTop = 0;
 }
 
@@ -265,10 +280,10 @@ function treinador(nick) {
 function ajuda() {
   const x = L[0]; const n = (t, p) => h('div', null, h('dt', null, t), h('dd', null, p));
   return [h('div.cab', null, h('h1', null, 'Como ler a carta'), h('p', null, `Esta é a do 1º do servidor. Toque nela para abrir a ficha inteira.`)),
-    h('div.aula', null, h('dl', null, n('Quanto você quer gastar', 'Fica acima das cartas. Escolha gemas ou coins e o valor: aparece só o que está à venda no RMT e cabe nele, da melhor nota para a menor. Serve escrever 500, 2 mil, 50 mi ou 50kk.'), n('Nota geral', 'O número grande. Soma os pontos do nível, da potência, de ser shiny, da qualidade, dos IVs no lugar e da espécie. Acima de 100 é Lenda, de 110 em diante é Mítico, e não tem teto.'), n('Coroa e medalhas', 'A coroa vai na cabeça do 1º da lista que você está vendo. O 2º e o 3º levam a medalha no pescoço.'), n('IVs acesos', 'São os que importam para aquele Pokémon. Verde está alto e vermelho está baixo. Os apagados quase não mudam a luta dele.')),
+    h('div.aula', null, h('dl', null, n('Quanto você quer gastar', 'Fica acima das cartas. Escolha gemas ou coins e o valor: aparece só o que está à venda no RMT e cabe nele, da melhor nota para a menor. Serve escrever 500, 2 mil, 50 mi ou 50kk.'), n('Nota geral', 'O número grande. Soma os pontos do nível, da potência, de ser shiny, da qualidade, dos IVs no lugar e da espécie. Acima de 100 é Lenda, de 110 em diante é Mítico, e não tem teto.'), n('Coroa e medalhas', 'A coroa vai na cabeça do 1º da lista que você está vendo. O 2º e o 3º levam a medalha no pescoço.'), n('IVs', 'Dourado é topado, 31 ou 32. Azul é muito alto, de 27 a 30. Vermelho está baixo e faz falta. Só brilha o que aquele Pokémon usa: num que bate de Ataque Especial, o Ataque fica apagado mesmo se for 32.')),
       h('div.meio', null, carta(x, '1º', 1)),
       h('dl', null, n('P1 a P5', 'A potência, que também dá a cor da carta. A moldura dourada é de shiny.'), n('Preço', '“No RMT” é o que o dono pediu no jogo. “Vale entre” é a faixa em que ele costuma sair, pelas vendas que já aconteceram. Quanto menos vendas parecidas, mais larga a faixa. Quando não há nenhuma igual, ela vem do que o mercado paga por nível, nota, potência e família.'), n('Top 5', 'A faixa embaixo mostra o melhor lugar dele no geral, no tipo ou na espécie.'))),
-    h('div.texto', null, h('h2', null, 'Quanto vale cada coisa na nota'), h('ul.pesos', null, [['Nível', 'uns 12 pontos no nível 1.000, 31 no 5.000 e 42 no 10.000. Continua subindo.'], ['Shiny', '30 pontos.'], ['Potência', 'P2 vale 2, P3 vale 4, P4 vale 8 e P5 vale 24.'], ['P5 e shiny juntos', 'mais 8, porque quase não existe.'], ['Qualidade', 'até 15 pontos, no 1,80.'], ['IVs no lugar', 'até 15 pontos. Contam mais os que aquele Pokémon usa.'], ['Espécie', 'até 10 pontos, e mais que isso nos lendários.']].map(([a, b]) => h('li', null, h('b', null, `${a}: `), b))), h('p', null, 'Os pesos ficam entre quanto cada coisa muda a força na conta do jogo e quanto os jogadores pagam por ela. Quem quiser só a força de hoje pode ordenar por “mais poder no jogo”.'),
+    h('div.texto', null, h('h2', null, 'Quanto vale cada coisa na nota'), h('ul.pesos', null, [['Nível', 'uns 12 pontos no nível 1.000, 31 no 5.000 e 42 no 10.000. Continua subindo.'], ['Shiny', '30 pontos.'], ['Potência', 'P2 vale 2, P3 vale 4, P4 vale 8 e P5 vale 24.'], ['P5 e shiny juntos', 'mais 8, porque quase não existe.'], ['Qualidade', 'até 15 pontos, no 1,80.'], ['IVs no lugar', 'até 15 pontos. Contam mais os que aquele Pokémon usa, ou os que a evolução dele vai usar.'], ['Espécie', 'até 10 pontos, e mais que isso nos lendários.']].map(([a, b]) => h('li', null, h('b', null, `${a}: `), b))), h('p', null, 'Os pesos ficam entre quanto cada coisa muda a força na conta do jogo e quanto os jogadores pagam por ela. Quem quiser só a força de hoje pode ordenar por “mais poder no jogo”.'),
       h('h2', null, 'Quem entra no ranking'), h('p', null, 'Os Pokémons que o jogo mostra a todos: os P5, os shiny, os que estão à venda e os 50 da lista Pokémon Forte. Um comum que não está à venda não aparece em lista nenhuma do jogo, então não tem como entrar aqui. As listas são lidas aos poucos, sem pesar no jogo, e um Pokémon novo pode levar algumas horas para aparecer.'),
       h('h2', null, 'De onde vêm os preços'), h('p', null, 'Do RMT do jogo, lido pelo MRdeck. A hora da leitura está no topo do ranking. Quem está com o jogo aberto pode ', h('button.link', { type: 'button', onclick: abrirAoVivo }, 'atualizar com o próprio jogo'), '.'))];
 }
@@ -288,7 +303,7 @@ async function colar() { try { const j = JSON.parse(await navigator.clipboard.re
 const num = (v, min, max) => { const n = Number(v); return Number.isFinite(n) && n >= min && n <= max ? n : null; };
 function limparLinha(x) {
   const e = num(x?.e, 1, 13000); if (!e || !D.nomes[e] || typeof x.d !== 'string' || !/^[\w .-]{1,24}$/.test(x.d)) return null; const i = Array.isArray(x.i) ? x.i.map((v) => num(v, 1, 32)) : []; const a = Array.isArray(x.a) ? [x.a[0] ? 1 : 0, num(x.a[1], 1, 1e13)] : null;
-  const y = { e, d: x.d, n: num(x.n, 1, 1e5), o: num(x.o, 0, 10), p: num(x.p, 1, 5) ?? 1, s: x.s ? 1 : 0, q: num(x.q, 0.5, 2), i: i.length === 6 && i.every((v) => v !== null) ? i : null }; if (!y.n || !a?.[1]) return null; if (num(x.r, 1, 200)) y.r = Number(x.r); if (!y.s) delete y.s; if (!y.i) { delete y.i; delete y.q; }
+  const y = { e, d: x.d, n: num(x.n, 1, 1e5), o: num(x.o, 0, 10), p: num(x.p, 1, 5) ?? 1, s: x.s ? 1 : 0, q: num(x.q, 0.5, 2), i: i.length === 6 && i.every((v) => v !== null) ? i : null }; if (!y.n || !a?.[1]) return null; if (num(x.r, 1, 200)) y.r = Number(x.r); if (!y.s) delete y.s; if (!y.i) { delete y.i; delete y.q; } else if (x.z) { const b = D.nomes[e][6]; y.z = b[1] + 2 * y.i[1] >= b[3] + 2 * y.i[3] ? 1 : 2; }
   y.w = num(x.w, 1, 1e6) ?? poderDe(y); if (!y.w) return null; y.a = [a[0], a[1], Date.now()]; return y;
 }
 const chaveDe = (x) => `${limpa(x.d)}|${x.e}|${x.s ? 1 : 0}|${x.i?.join('.') ?? x.n}`;
@@ -324,6 +339,7 @@ const rodape = () => { document.querySelector('.fala .visitas')?.replaceChildren
 // ---- O resto ----
 function avisar(t) { const a = $('#aviso'); a.textContent = t; a.classList.add('on'); clearTimeout(avisar.t); avisar.t = setTimeout(() => a.classList.remove('on'), 4000); }
 async function copiar(t, ok) { try { await navigator.clipboard.writeText(t); avisar(ok); } catch { avisar(`Copie: ${t}`); } }
+const TITULO = document.title;
 const ABAS = [['ranking', 'Ranking'], ['treinadores', 'Treinadores'], ['ajuda', 'Como ler']];
 const PAGINAS = { ranking, treinadores, treinador, ajuda, apoio };
 // Endereços da primeira versão do site continuam valendo
@@ -333,8 +349,8 @@ function desenhar() {
   const cru = location.hash.slice(1); const [cam, q = ''] = cru.split('?'); const [p0, ...resto] = cam.split('/'); let arg = resto.join('/'); try { arg = decodeURIComponent(arg); } catch { /* endereço quebrado: segue como veio */ }
   const novo = antigos(p0, arg); if (novo) { history.replaceState(null, '', novo); desenhar(); return; }
   const pag = PAGINAS[p0] ? p0 : 'ranking'; if (pag === 'ranking') F = doEndereco(q); if ($('#dlg').open) $('#dlg').close(); const foco = document.activeElement?.id;
-  $('#abas').replaceChildren(...ABAS.map(([k, n]) => h('a', { href: `#${k}`, 'aria-current': k === pag || (k === 'treinadores' && pag === 'treinador') ? 'page' : null }, n)));
-  const c = $('#conteudo'); c.className = `pag-${pag}`; c.replaceChildren(...[PAGINAS[pag](arg)].flat(9).filter(Boolean)); document.title = `${c.querySelector('h1')?.textContent ?? 'Ranking do PokeIdle'} | Mreis21`;
+  $('#abas').replaceChildren(...ABAS.map(([k, n]) => h('a', { href: `#${k}`, 'aria-current': k === pag || (k === 'treinadores' && pag === 'treinador') ? 'page' : null }, n)), h('a', { href: 'pokemon/' }, 'Pokémons'));
+  const c = $('#conteudo'); c.className = `pag-${pag}`; c.replaceChildren(...[PAGINAS[pag](arg)].flat(9).filter(Boolean)); document.title = pag === 'ranking' && !Object.keys(PADRAO).some((k) => F[k] !== PADRAO[k]) ? TITULO : `${c.querySelector('h1')?.textContent ?? 'Ranking'} | Ranking do PokeIdle`;
   if (ultima !== null && ultima !== `${pag}/${arg}`) { scrollTo(0, 0); c.focus({ preventScroll: true }); } else if (foco === 'busca') { const b = $('#busca'); b.focus(); b.setSelectionRange(b.value.length, b.value.length); }
   ultima = `${pag}/${arg}`; if (p0 === 'aovivo') { avisar('Esperando os preços do seu jogo…'); avisarJogo(); }
 }
