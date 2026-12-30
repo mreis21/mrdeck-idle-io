@@ -113,12 +113,13 @@ function carta(x, pos = null, enfeite = 0) {
 }
 
 // ---- Filtros, todos na mesma tela ----
-const PADRAO = { poke: '', fam: false, tipo: '', raro: '', evo: '', rmt: '', moeda: '', ate: '', ordem: 'nota' };
+const PADRAO = { poke: '', fam: false, tipo: '', raro: '', evo: '', rmt: '', moeda: '', de: '', ate: '', ordem: 'nota' };
 let F = { ...PADRAO }; let mostrar = 36;
 const paraEndereco = (f) => { const p = new URLSearchParams(); for (const [k, v] of Object.entries(f)) if (v && v !== PADRAO[k]) p.set(k, v === true ? '1' : String(v)); const s = p.toString(); return `#ranking${s ? `?${s}` : ''}`; };
 function doEndereco(q) {
   const p = new URLSearchParams(q); const f = { ...PADRAO }; const um = (k, l) => { if (l.includes(p.get(k))) f[k] = p.get(k); };
-  f.poke = (p.get('poke') ?? '').slice(0, 40); f.fam = p.get('fam') === '1'; um('tipo', Object.keys(TIPOS)); um('raro', ['p5', 'shiny', 'p5shiny']); um('evo', ['final', 'evolui', 'mega']); um('rmt', ['sim', 'nao']); um('moeda', ['coins', 'gemas']); um('ordem', ['nota', 'forte', 'nascenca', 'barato', 'negocio']); if (Number(p.get('ate')) > 0) f.ate = String(Number(p.get('ate')));
+  f.poke = (p.get('poke') ?? '').slice(0, 40); f.fam = p.get('fam') === '1'; um('tipo', Object.keys(TIPOS)); um('raro', ['p5', 'shiny', 'p5shiny']); um('evo', ['final', 'evolui', 'mega']); um('rmt', ['sim', 'nao']); um('moeda', ['coins', 'gemas']); um('ordem', ['nota', 'forte', 'nascenca', 'barato', 'negocio']); for (const k of ['de', 'ate']) if (Number(p.get(k)) > 0) f[k] = String(Math.round(Number(p.get(k))));
+  if (f.moeda || f.de || f.ate) { f.rmt = 'sim'; f.moeda ||= 'gemas'; }
   return f;
 }
 const muda = (o) => { mostrar = 36; const alvo = paraEndereco({ ...F, ...o }); if (location.hash === alvo) desenhar(); else { history.replaceState(null, '', alvo); desenhar(); } };
@@ -126,7 +127,7 @@ const especieDe = (q) => { const n = limpa(q); if (!n) return null; const l = [.
 function filtrar() {
   const esp = especieDe(F.poke); const q = limpa(F.poke);
   let l = L.filter((x) => (!q || (esp ? (F.fam ? x.fam === esp.fam : x.e === esp.e) : limpa(x.nome).includes(q))) && (!F.tipo || x.tipos.includes(F.tipo)) && (!F.raro || ((F.raro === 'shiny' || x.p >= 5) && (F.raro === 'p5' || x.s))) && (!F.evo || (F.evo === 'mega' ? x.evo === 2 : F.evo === 'evolui' ? x.evo === 1 : x.evo !== 1))
-    && (!F.rmt || (F.rmt === 'sim') === !!x.a) && (!F.moeda || F.rmt !== 'sim' || (x.a[0] ? 'gemas' : 'coins') === F.moeda) && (!F.ate || F.rmt !== 'sim' || !F.moeda || x.a[1] <= Number(F.ate)));
+    && (!F.rmt || (F.rmt === 'sim') === !!x.a) && (!F.moeda || F.rmt !== 'sim' || (x.a[0] ? 'gemas' : 'coins') === F.moeda) && (!F.de || x.a[1] >= Number(F.de)) && (!F.ate || x.a[1] <= Number(F.ate)));
   if (F.ordem === 'nascenca') l = l.filter((x) => x.o).sort((a, b) => b.o - a.o); else if (F.ordem === 'barato') l = l.filter((x) => x.a).sort((a, b) => valorComum(a) - valorComum(b)); else if (F.ordem === 'negocio') l = l.filter((x) => negocio(x) !== null && negocio(x) < 0.95).sort((a, b) => negocio(a) - negocio(b));
   if (F.ordem === 'forte') l = [...l].sort((a, b) => b.w - a.w);
   return { l, esp };
@@ -134,16 +135,44 @@ function filtrar() {
 // Coins e gemas na mesma régua, pelo câmbio que as próprias estimativas mostram
 let CAMBIO = 0;
 const valorComum = (x) => { if (!CAMBIO) { const c = L.filter((y) => y.a && y.j && !y.j[1]); const g = c.filter((y) => y.a[0]).map((y) => y.w / y.j[0]).sort((a, b) => a - b); const o = c.filter((y) => !y.a[0]).map((y) => y.w / y.j[0]).sort((a, b) => a - b); CAMBIO = g.length && o.length ? g[g.length >> 1] / o[o.length >> 1] : 1e6; } return x.a[0] ? x.a[1] * CAMBIO : x.a[1]; };
+// "por até 500 gemas", "de 100 a 500 gemas", "a partir de 100 gemas"
+function porQuanto() {
+  if (!F.moeda) return ''; const g = F.moeda === 'gemas'; const [a, b] = [Number(F.de), Number(F.ate)];
+  return a && b ? ` de ${curto(a)} a ${moeda(g, b)}` : b ? ` por até ${moeda(g, b)}` : a ? ` a partir de ${moeda(g, a)}` : ` em ${F.moeda}`;
+}
 function tituloDe(esp) {
-  const raro = { p5: 'P5', shiny: 'shiny', p5shiny: 'P5 shiny' }[F.raro] ?? ''; const quem = F.poke ? `Quem tem “${F.poke}” no nome` : `${F.evo === 'mega' ? 'As Megas' : 'Os Pokémons'}${raro ? ` ${raro}` : ''}`; const resto = [F.tipo ? `de ${TIPOS[F.tipo][0]}` : '', F.poke ? raro : '', F.evo === 'final' ? 'na forma final' : F.evo === 'evolui' ? 'que ainda evoluem' : '', F.rmt === 'sim' ? 'à venda' : F.rmt === 'nao' ? 'fora do RMT' : ''].filter(Boolean).join(' ');
+  const raro = { p5: 'P5', shiny: 'shiny', p5shiny: 'P5 shiny' }[F.raro] ?? ''; const quem = F.poke ? `Quem tem “${F.poke}” no nome` : `${F.evo === 'mega' ? 'As Megas' : 'Os Pokémons'}${raro ? ` ${raro}` : ''}`; const resto = [F.tipo ? `de ${TIPOS[F.tipo][0]}` : '', F.poke ? raro : '', F.evo === 'final' ? 'na forma final' : F.evo === 'evolui' ? 'que ainda evoluem' : '', F.rmt === 'sim' ? `à venda${porQuanto()}` : F.rmt === 'nao' ? 'fora do RMT' : ''].filter(Boolean).join(' ');
   if (esp) return `Ranking de ${esp.nome}${F.fam ? ' e família' : ''}${resto ? `, ${resto}` : ''}${{ negocio: ', abaixo do preço', barato: ', do mais barato', nascenca: ', por nascença', forte: ', por poder' }[F.ordem] ?? ''}`;
   if (F.poke) return `${quem}${resto ? `, ${resto}` : ''}`;
   return F.ordem === 'negocio' ? `${quem} ${resto || 'à venda'} abaixo do preço` : F.ordem === 'barato' ? `${quem} mais baratos ${resto || 'à venda'}` : F.ordem === 'nascenca' ? `${quem} ${resto} que nasceram melhores`.replace(/ {2,}/g, ' ') : F.ordem === 'forte' ? `${quem} mais fortes ${resto}`.trim() : `${F.evo === 'mega' ? 'As melhores Megas' : 'Os melhores Pokémons'}${raro ? ` ${raro}` : ''} ${resto || (F.evo ? '' : 'do PokeIdle')}`.trim();
 }
-const grupo = (rotulo, k, opcoes) => h('fieldset.grupo', null, h('legend', null, rotulo), opcoes.map(([v, t]) => h('button', { type: 'button', 'aria-pressed': String(F[k] === v), onclick: () => muda({ [k]: v, ...(k === 'rmt' && v !== 'sim' ? { moeda: '', ate: '', ...(['barato', 'negocio'].includes(F.ordem) ? { ordem: 'nota' } : {}) } : {}) }) }, t)));
+const grupo = (rotulo, k, opcoes) => h('fieldset.grupo', null, h('legend', null, rotulo), opcoes.map(([v, t]) => h('button', { type: 'button', 'aria-pressed': String(F[k] === v), onclick: () => muda({ [k]: v, ...(k === 'rmt' && v !== 'sim' ? { moeda: '', de: '', ate: '', ...(['barato', 'negocio'].includes(F.ordem) ? { ordem: 'nota' } : {}) } : {}) }) }, t)));
+// ---- Quanto você quer gastar: só o que está à venda no RMT, dentro do seu bolso ----
+const ATALHOS = { gemas: [100, 500, 2e3, 1e4, 5e4], coins: [1e7, 5e7, 2e8, 1e9, 5e9] };
+let bolsoMoeda = 'gemas';
+// os preços à venda numa moeda, com os outros filtros que estiverem ligados, do menor para o maior
+function precosDe(m) { const antes = F; F = { ...F, rmt: 'sim', moeda: m, de: '', ate: '', ordem: 'nota' }; const l = filtrar().l.map((x) => x.a[1]).sort((a, b) => a - b); F = antes; return l; }
+function bolso() {
+  if (F.moeda) bolsoMoeda = F.moeda; const m = bolsoMoeda; const g = m === 'gemas'; const precos = precosDe(m); const ate = (v) => precos.filter((p) => p <= v).length;
+  const campo = (k, rotulo, ex) => h('label', null, rotulo, h('input', { type: 'text', inputmode: 'text', name: k, placeholder: ex, autocomplete: 'off', 'aria-label': `${k === 'de' ? 'Preço mínimo' : 'Preço máximo'} em ${m}`, value: F.moeda && F[k] ? (Number(F[k]) < 1e6 ? I(Number(F[k])) : curto(Number(F[k]))) : '' }));
+  const [de, teto] = [campo('de', 'De', '0'), campo('ate', 'até', g ? '500' : '50 mi')];
+  const buscar = (e) => { e.preventDefault(); let [a, b] = [de, teto].map((c) => lerNumero(c.querySelector('input').value)); if (a && b && a > b) [a, b] = [b, a]; muda({ rmt: 'sim', moeda: m, de: a ? String(a) : '', ate: b ? String(b) : '' }); };
+  const total = D.rmt?.total ?? 0; const lidos = F.moeda ? L.filter((x) => x.a).length : 0;
+  return h('form.bolso', { onsubmit: buscar, 'aria-label': 'Quanto você quer gastar' }, h('h2', null, 'Quanto você quer gastar?'),
+    h('div.linhab', null, h('div.moedas', { role: 'group', 'aria-label': 'Moeda' }, [['gemas', 'Gemas'], ['coins', 'Coins']].map(([v, t]) => h('button', { type: 'button', class: v === 'gemas' ? 'mg' : 'mc', 'aria-pressed': String(m === v), onclick: () => { bolsoMoeda = v; if (F.moeda) muda({ moeda: v, de: '', ate: '' }); else desenhar(); } }, t))),
+      h('div.faixa', null, de, teto), h('button.cheio', null, 'Ver à venda')),
+    h('div.atalhos', { role: 'group', 'aria-label': 'Valores prontos' }, ATALHOS[m].map((v) => { const n = ate(v); const on = F.moeda === m && !F.de && Number(F.ate) === v; return h('button', { type: 'button', 'aria-pressed': String(on), ...(n ? {} : { disabled: true }), onclick: () => muda(on ? { rmt: '', moeda: '', de: '', ate: '' } : { rmt: 'sim', moeda: m, de: '', ate: String(v) }) }, `até ${curto(v)}`, h('small', null, n ? I(n) : 'nenhum')); })),
+    lidos && total > lidos * 1.1 ? h('p', null, `O site já tem ${I(lidos)} dos ${I(total)} anúncios do RMT. Pode haver mais opções no jogo. `, h('button.link', { type: 'button', onclick: abrirAoVivo }, 'Atualizar com o meu jogo')) : null);
+}
+// Nada cabe no valor: diz qual é o mais barato e leva até ele
+function nadaCabe() {
+  const m = F.moeda; const p = precosDe(m); const alto = Number(F.ate) || Infinity; const outra = m === 'gemas' ? 'coins' : 'gemas'; const o = precosDe(outra); const perto = p.find((v) => v > alto);
+  return [h('p', null, p.length ? `Nada à venda${porQuanto()}${F.poke || F.tipo || F.raro || F.evo ? ' com esses filtros' : ''}. ${perto ? `O mais barato acima disso custa ${moeda(m === 'gemas', perto)}.` : ''}` : `Nada à venda em ${m}${F.poke || F.tipo || F.raro || F.evo ? ' com esses filtros' : ''}.`),
+    perto ? h('button', { type: 'button', onclick: () => muda({ de: '', ate: String(perto) }) }, `Ver por até ${moeda(m === 'gemas', perto)}`) : o.length ? h('button', { type: 'button', onclick: () => muda({ moeda: outra, de: '', ate: '' }) }, `Ver ${plural(o.length, 'anúncio', 'anúncios')} em ${outra}`) : h('button', { type: 'button', onclick: () => muda({ ...PADRAO }) }, 'Limpar filtros')];
+}
 let maisAberto = null;
 function filtros(esp) {
-  const nomes = [...porEspecie.values()].map((l) => l[0].nome).sort((a, b) => a.localeCompare(b)); const ativos = ['raro', 'evo', 'rmt'].filter((k) => F[k]).length + (F.ordem !== PADRAO.ordem ? 1 : 0); maisAberto ??= matchMedia('(min-width: 800px)').matches;
+  const nomes = [...porEspecie.values()].map((l) => l[0].nome).sort((a, b) => a.localeCompare(b)); const ativos = ['raro', 'evo', F.moeda ? '' : 'rmt'].filter((k) => F[k]).length + (F.ordem !== PADRAO.ordem ? 1 : 0); maisAberto ??= matchMedia('(min-width: 800px)').matches;
   const campo = h('input', { type: 'search', id: 'busca', list: 'nomes', placeholder: 'Pokémon ou treinador', 'aria-label': 'Procurar um Pokémon ou um treinador', autocomplete: 'off', value: F.poke, oninput: (e) => { if (especieDe(e.target.value) || !e.target.value) muda({ poke: e.target.value, ...(e.target.value ? {} : { fam: false }) }); } });
   const procurar = (e) => { e.preventDefault(); const q = campo.value.trim(); if (q && !especieDe(q) && ![...porEspecie.values()].some((l) => limpa(l[0].nome).includes(limpa(q)))) { const t = acharTreinador(q); if (t) { location.hash = `treinador/${encodeURIComponent(t)}`; return; } avisar(`Não achei ${q} no ranking.`); return; } muda({ poke: q, ...(q ? {} : { fam: false }) }); };
   return h('section.filtros', { 'aria-label': 'Filtros' },
@@ -151,11 +180,13 @@ function filtros(esp) {
       esp ? h('label.marca1', null, h('input', { type: 'checkbox', ...(F.fam ? { checked: true } : {}), onchange: (e) => muda({ fam: e.target.checked }) }), 'Com as evoluções') : null,
       h('label.ordem', null, 'Ordenar por ', h('select', { onchange: (e) => muda({ ordem: e.target.value, ...(['barato', 'negocio'].includes(e.target.value) ? { rmt: 'sim' } : {}) }) }, [['nota', 'melhor nota'], ['forte', 'mais poder no jogo'], ['nascenca', 'melhor nascimento'], ['negocio', 'mais abaixo do preço'], ['barato', 'menor preço no RMT']].map(([v, t]) => h('option', { value: v, ...(F.ordem === v ? { selected: true } : {}) }, t))))),
     h('div.tiposf', { role: 'group', 'aria-label': 'Tipo' }, h('button', { type: 'button', 'aria-pressed': String(!F.tipo), onclick: () => muda({ tipo: '' }) }, 'Todos'), Object.entries(TIPOS).map(([t, [n, c]]) => h('button', { type: 'button', style: `--cor:${c}`, 'aria-pressed': String(F.tipo === t), onclick: () => muda({ tipo: F.tipo === t ? '' : t }) }, n))),
+    bolso(),
     h('details.mais', { ...(maisAberto ? { open: true } : {}), ontoggle: (e) => { maisAberto = e.target.open; } }, h('summary', null, `Mais filtros${ativos ? ` (${ativos} em uso)` : ''}`),
-      h('div.f3', null, grupo('No RMT', 'rmt', [['', 'Todos'], ['sim', 'À venda'], ['nao', 'Fora do RMT']]), grupo('Evolução', 'evo', [['', 'Todas'], ['final', 'Forma final'], ['evolui', 'Ainda evolui'], ['mega', 'Mega']]), grupo('Raridade', 'raro', [['', 'Todas'], ['p5', 'P5'], ['shiny', 'Shiny'], ['p5shiny', 'P5 shiny']]),
-        F.rmt === 'sim' ? h('fieldset.grupo.teto', null, h('legend', null, 'Preço até'), h('input', { type: 'text', inputmode: 'numeric', placeholder: 'ex.: 50 mi', 'aria-label': 'Preço máximo', value: F.ate ? curto(Number(F.ate)) : '', onchange: (e) => { const v = lerNumero(e.target.value); muda({ ate: v ? String(v) : '', moeda: v && !F.moeda ? 'coins' : F.moeda }); } }), [['coins', 'Coins'], ['gemas', 'Gemas']].map(([v, t]) => h('button', { type: 'button', 'aria-pressed': String(F.moeda === v), onclick: () => muda({ moeda: F.moeda === v ? '' : v }) }, t))) : null)));
+      h('div.f3', null, grupo('No RMT', 'rmt', [['', 'Todos'], ['sim', 'À venda'], ['nao', 'Fora do RMT']]), grupo('Evolução', 'evo', [['', 'Todas'], ['final', 'Forma final'], ['evolui', 'Ainda evolui'], ['mega', 'Mega']]), grupo('Raridade', 'raro', [['', 'Todas'], ['p5', 'P5'], ['shiny', 'Shiny'], ['p5shiny', 'P5 shiny']]))));
 }
-const lerNumero = (t) => { const m = /^\s*([\d.,]+)\s*(bi|mi|mil|m|k|b)?/i.exec(t ?? ''); if (!m) return 0; const u = { bi: 1e9, b: 1e9, mi: 1e6, m: 1e6, mil: 1e3, k: 1e3 }[(m[2] ?? '').toLowerCase()] ?? 1; const n = u > 1 ? Number(m[1].replace(/\./g, '').replace(',', '.')) : Number(m[1].replace(/[.,]/g, '')); return Number.isFinite(n) ? Math.round(n * u) : 0; };
+// "500", "2.000", "2,5 mil", "50 mi", "50kk", "1 bilhão"
+const VEZES = [[/^(kkk|bi)/, 1e9], [/^(kk|milh|mi(?!l)|m$)/, 1e6], [/^(k|mil)/, 1e3], [/^b$/, 1e9]];
+const lerNumero = (t) => { const m = /^\s*([\d.,]+)\s*([a-zãõ]*)/i.exec(t ?? ''); if (!m) return 0; const u = VEZES.find(([r]) => r.test(m[2].toLowerCase()))?.[1] ?? 1; const n = u > 1 ? Number(m[1].replace(/\.(?=\d{3})/g, '').replace(',', '.')) : Number(m[1].replace(/[.,]/g, '')); return Number.isFinite(n) ? Math.round(n * u) : 0; };
 
 // ---- A arena: os três primeiros do que você está vendo ----
 function arena(l, esp, premia) {
@@ -168,13 +199,13 @@ function arena(l, esp, premia) {
     tres.length ? h('div.podio', null, tres.map(posto)) : null));
 }
 function ranking() {
-  const { l, esp } = filtrar(); const premia = ['nota', 'forte'].includes(F.ordem) ? 3 : 0; const falta = premia ? faltaLer() : null;
+  const { l, esp } = filtrar(); const premia = ['nota', 'forte'].includes(F.ordem) ? 3 : 0; const falta = premia && !F.moeda ? faltaLer() : null;
   const lista = h('div.grade'); const mais = h('div.centro');
   const pintar = () => { lista.replaceChildren(...l.slice(0, mostrar).map((x, i) => carta(x, `${I(i + 1)}º`, i < premia ? i + 1 : 0))); mais.replaceChildren(...(l.length > mostrar ? [h('button', { type: 'button', onclick: () => { mostrar += 36; pintar(); } }, `Ver mais ${Math.min(36, l.length - mostrar)}`)] : [])); };
   pintar(); const mexeu = Object.keys(PADRAO).some((k) => F[k] !== PADRAO[k]);
   return [arena(l, esp, premia), filtros(esp), h('div.legenda', null, h('p', null, 'IV aceso é o que importa para aquele Pokémon: ', h('b.otimo', null, 'verde'), ' está alto, ', h('b.baixo', null, 'vermelho'), ' está baixo. ', h('a', { href: '#ajuda' }, 'Como ler a carta')), mexeu ? h('button.link', { type: 'button', onclick: () => muda({ ...PADRAO }) }, 'Limpar filtros') : null),
     falta ? h('p.nota1', null, falta) : null,
-    l.length ? [lista, mais] : h('div.vazio', null, h('p', null, 'Nenhum Pokémon com esses filtros.'), h('button', { type: 'button', onclick: () => muda({ ...PADRAO }) }, 'Limpar filtros'))];
+    l.length ? [lista, mais] : F.moeda ? h('div.vazio', null, nadaCabe()) : h('div.vazio', null, h('p', null, 'Nenhum Pokémon com esses filtros.'), h('button', { type: 'button', onclick: () => muda({ ...PADRAO }) }, 'Limpar filtros'))];
 }
 
 // ---- A ficha aberta ----
@@ -234,7 +265,7 @@ function treinador(nick) {
 function ajuda() {
   const x = L[0]; const n = (t, p) => h('div', null, h('dt', null, t), h('dd', null, p));
   return [h('div.cab', null, h('h1', null, 'Como ler a carta'), h('p', null, `Esta é a do 1º do servidor. Toque nela para abrir a ficha inteira.`)),
-    h('div.aula', null, h('dl', null, n('Nota geral', 'O número grande. Soma os pontos do nível, da potência, de ser shiny, da qualidade, dos IVs no lugar e da espécie. Acima de 100 é Lenda, de 110 em diante é Mítico, e não tem teto.'), n('Coroa e medalhas', 'A coroa vai na cabeça do 1º da lista que você está vendo. O 2º e o 3º levam a medalha no pescoço.'), n('IVs acesos', 'São os que importam para aquele Pokémon. Verde está alto e vermelho está baixo. Os apagados quase não mudam a luta dele.')),
+    h('div.aula', null, h('dl', null, n('Quanto você quer gastar', 'Fica acima das cartas. Escolha gemas ou coins e o valor: aparece só o que está à venda no RMT e cabe nele, da melhor nota para a menor. Serve escrever 500, 2 mil, 50 mi ou 50kk.'), n('Nota geral', 'O número grande. Soma os pontos do nível, da potência, de ser shiny, da qualidade, dos IVs no lugar e da espécie. Acima de 100 é Lenda, de 110 em diante é Mítico, e não tem teto.'), n('Coroa e medalhas', 'A coroa vai na cabeça do 1º da lista que você está vendo. O 2º e o 3º levam a medalha no pescoço.'), n('IVs acesos', 'São os que importam para aquele Pokémon. Verde está alto e vermelho está baixo. Os apagados quase não mudam a luta dele.')),
       h('div.meio', null, carta(x, '1º', 1)),
       h('dl', null, n('P1 a P5', 'A potência, que também dá a cor da carta. A moldura dourada é de shiny.'), n('Preço', '“No RMT” é o que o dono pediu no jogo. “Vale entre” é a faixa em que ele costuma sair, pelas vendas que já aconteceram. Quanto menos vendas parecidas, mais larga a faixa. Quando não há nenhuma igual, ela vem do que o mercado paga por nível, nota, potência e família.'), n('Top 5', 'A faixa embaixo mostra o melhor lugar dele no geral, no tipo ou na espécie.'))),
     h('div.texto', null, h('h2', null, 'Quanto vale cada coisa na nota'), h('ul.pesos', null, [['Nível', 'uns 12 pontos no nível 1.000, 31 no 5.000 e 42 no 10.000. Continua subindo.'], ['Shiny', '30 pontos.'], ['Potência', 'P2 vale 2, P3 vale 4, P4 vale 8 e P5 vale 24.'], ['P5 e shiny juntos', 'mais 8, porque quase não existe.'], ['Qualidade', 'até 15 pontos, no 1,80.'], ['IVs no lugar', 'até 15 pontos. Contam mais os que aquele Pokémon usa.'], ['Espécie', 'até 10 pontos, e mais que isso nos lendários.']].map(([a, b]) => h('li', null, h('b', null, `${a}: `), b))), h('p', null, 'Os pesos ficam entre quanto cada coisa muda a força na conta do jogo e quanto os jogadores pagam por ela. Quem quiser só a força de hoje pode ordenar por “mais poder no jogo”.'),
