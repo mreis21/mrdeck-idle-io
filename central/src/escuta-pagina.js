@@ -169,14 +169,19 @@ function paginaEscuta(opts) {
     return true;
   }
   // O tracker público do PvP (pokeidle.io/tracker), lido como qualquer visitante
-  const ROTAS = { meta: ['faixa', 'ordem', 'pagina'], pokemon: ['id', 'faixa'], ladder: ['pagina'], jogador: ['nick'] };
+  const ROTAS = { meta: ['faixa', 'ordem', 'pagina'], pokemon: ['id', 'faixa'], ladder: ['pagina'], jogador: ['nick'], time: ['nick'] };
   async function tracker({ rota, ...v }) {
     if (!Object.hasOwn(ROTAS, rota ?? '')) throw new Error('consulta desconhecida');
     const p = new URLSearchParams(); for (const k of ROTAS[rota]) if (v[k] !== undefined && v[k] !== null && v[k] !== '') p.set(k, String(v[k]).slice(0, 40));
-    const r = await fetch(`/tracker/api/${rota}?${p}`, { credentials: 'omit' });
+    const r = await fetch(`/tracker/api/${rota === 'time' ? 'jogador' : rota}?${p}`, { credentials: 'omit' }); // time: a mesma página do jogador, só com o que o simulador do site usa
     if (r.status === 404) return null;
     if (!r.ok) throw new Error(r.status === 429 ? 'muitas-consultas' : `o tracker respondeu ${r.status}`);
     const j = await r.json();
+    if (rota === 'time') {
+      const lado = (x, meu) => ({ pks: (x?.pks ?? []).slice(0, 5).map((k) => (meu ? { id: k.id, nivel: k.nivel, shiny: k.shiny, dano: k.dano, recebido: k.recebido, curaRecebida: k.curaRecebida, abates: k.abates, caiu: k.caiu } : { id: k.id, nivel: k.nivel, shiny: k.shiny })), golpes: meu ? (x?.golpes ?? []).filter((g) => /^(Z-Move|TM) /.test(g?.nome ?? '')).map((g) => ({ nome: g.nome })) : [] });
+      return j?.jogador ? { jogador: { nick: j.jogador.nick, nivel: j.jogador.nivel }, rank: j.rank ? { posicao: j.rank.posicao, pontos: j.rank.pontos, vitorias: j.rank.vitorias, partidas: j.rank.partidas ?? (Number(j.rank.vitorias) || 0) + (Number(j.rank.derrotas) || 0), rotulo: j.rank.rotulo } : null, counters: (j.counters ?? []).slice(0, 8), vitimas: (j.vitimas ?? []).slice(0, 8),
+        partidas: (j.partidas ?? []).slice(0, 20).map((x) => ({ em: x.em, venci: x.venci, oponente: { pontos: x.oponente?.pontos }, eu: lado(x.eu, true), ele: lado(x.ele, false) })) } : null;
+    }
     if (rota === 'jogador' && Array.isArray(j?.partidas)) j.partidas = j.partidas.slice(0, 20).map(({ em, venci, eu, ele }, i) => ({ em, venci, eu: i ? null : { pks: eu?.pks }, ele: { pks: (ele?.pks ?? []).map((p) => ({ id: p.id, nivel: p.nivel, shiny: p.shiny })) } }));
     return j;
   }

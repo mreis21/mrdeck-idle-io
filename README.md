@@ -2,9 +2,9 @@
 
 **Ranking, mercado e PvP do [pokeidle.io](https://pokeidle.io) num programa para Windows, com até quatro contas abertas.** Gratuito e de código aberto, feito por Mreis21.
 
-No site tem o [ranking do PokeIdle](https://mreis21.github.io/mrdeck-idle-io/) e uma página para cada Pokémon, com [quanto vale e quais IVs importam](https://mreis21.github.io/mrdeck-idle-io/pokemon/).
+No site tem o [ranking do PokeIdle](https://mreis21.github.io/mrdeck-idle-io/), as [melhores comps do Ranqueado](https://mreis21.github.io/mrdeck-idle-io/#comps) de S+ a E por elo, [quem mais farma XP](https://mreis21.github.io/mrdeck-idle-io/#farm) em cada nível, um [simulador de time](https://mreis21.github.io/mrdeck-idle-io/#time) e uma página para cada Pokémon, com [quanto vale e quais IVs importam](https://mreis21.github.io/mrdeck-idle-io/pokemon/).
 
-## [⬇ Baixar o instalador (versão 3.10.0, 52 MB)](https://github.com/mreis21/mrdeck-idle-io/raw/instalador/MRdeck-Idle-IO-Instalador-3.10.0.exe)
+## [⬇ Baixar o instalador (versão 3.11.0, 52 MB)](https://github.com/mreis21/mrdeck-idle-io/raw/instalador/MRdeck-Idle-IO-Instalador-3.11.0.exe)
 
 ## [Ver o ranking na internet, sem instalar nada](https://mreis21.github.io/mrdeck-idle-io/)
 
@@ -38,19 +38,20 @@ No site tem o [ranking do PokeIdle](https://mreis21.github.io/mrdeck-idle-io/) e
 
 ## Instalar
 
-1. [Baixe o instalador](https://github.com/mreis21/mrdeck-idle-io/raw/instalador/MRdeck-Idle-IO-Instalador-3.10.0.exe).
+1. [Baixe o instalador](https://github.com/mreis21/mrdeck-idle-io/raw/instalador/MRdeck-Idle-IO-Instalador-3.11.0.exe).
 2. Abra o arquivo. A instalação é só para o seu usuário e não pede administrador.
 3. O Windows pode mostrar **"O Windows protegeu seu PC"**, porque o instalador não tem assinatura digital paga. Clique em **Mais informações** e em **Executar assim mesmo**.
 
 Precisa de Windows 10 ou 11 de 64 bits, com o [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) (o Windows 11 já vem com ele). Quem tem uma versão antiga instala por cima: contas, preços e histórico continuam.
 
-SHA-256 do instalador: `d952aad59f8b466ced066c3abdf6e0e570a782e84002ee8ca18ea46fc20649ba`
+SHA-256 do instalador: `127bac363163ccbfa80869e64839ae072e59bfbd51b032d02762aa344a635523`
 
 ## Privacidade
 
 - Você entra na sua conta na página do próprio jogo, dentro do programa. Se quiser, o cofre guarda o login neste computador, criptografado. Nada disso sai do PC.
 - Os dados ficam na pasta `%LOCALAPPDATA%\BookIdleData`. Não existe servidor do MRdeck.
 - O programa fala com o jogo, com a Twitch e a Kick (se você ligar as lives) e com este repositório, para saber se há versão nova.
+- Quem cuida do site liga o envio, e só nesse computador o programa lê o tracker público do Ranqueado, uma página a cada minuto e meio, para o guia de comps e o simulador.
 - O site do ranking tem um contador público que só soma visitas.
 
 ## Limites
@@ -71,7 +72,7 @@ Fica no ramo [`gh-pages`](https://github.com/mreis21/mrdeck-idle-io/tree/gh-page
 cd central && npm ci && node test/unidade.test.js && node montar.js && cd ..
 (cd instalador && npm install)
 export BK_LIBS=/caminho/do/pacote/lib/app OUT=/tmp/mrdeck
-./compilar.sh 3.10.0 && (cd instalador && sh montar.sh 3.10.0)
+./compilar.sh 3.11.0 && (cd instalador && sh montar.sh 3.11.0)
 ```
 
 ## Créditos e licença

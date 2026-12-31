@@ -6,9 +6,9 @@ const faixaDe = (f) => (FAIXAS.includes(f) ? f : 'todas');
 const linha = (x) => ({ especie: Number(x.id), nome: nomeDe(x.id) ?? String(x.nome ?? '').slice(0, 40), tipos: (especieDe(x.id)?.t ?? x.tipos ?? []).slice(0, 2), partidas: Number(x.partidas) || 0, vence: Number(x.winrate) || 0, dano: Number(x.danoPorEntrada) || 0, recebe: Number(x.recebidoPorEntrada) || 0, abates: Number(x.abatesPorEntrada) || 0, vive: Number(x.sobrevivencia) || 0 });
 const contra = (l) => (Array.isArray(l) ? l : []).filter((x) => Number(x.partidas) >= 30).slice(0, 8).map((x) => ({ especie: Number(x.id), nome: nomeDe(x.id) ?? x.nome, partidas: x.partidas, vence: x.winrate }));
 
-async function meta(c, faixa, novo = false) {
+async function meta(c, faixa, novo = false, paginas = PAGINAS_META) {
   const f = faixaDe(faixa); const l = []; let amostra = 0; let temporada = null;
-  for (let pagina = 0; pagina < PAGINAS_META; pagina++) {
+  for (let pagina = 0; pagina < paginas; pagina++) {
     const r = await c.tracker({ rota: 'meta', faixa: f, ordem: 'uso', pagina }, novo);
     if (!Array.isArray(r?.linhas)) break;
     amostra = r.amostra || amostra; temporada = r.temporada ?? temporada; l.push(...r.linhas.map(linha));

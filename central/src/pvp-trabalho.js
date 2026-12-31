@@ -17,6 +17,7 @@ function ponto(a, k, bs) {
 
 parentPort.on('message', (m) => {
   try {
+    if (m.t === 'guia') { parentPort.postMessage({ id: m.id, r: require('./guia-motor').guia(m) }); return; }
     if (m.t === 'preparar') { base = m.base; bs = m.bs; return; }
     if (m.t !== 'avaliar') return;
     const r = m.cands.map((c) => {

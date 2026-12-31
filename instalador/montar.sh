@@ -3,8 +3,8 @@
 set -e
 cd "$(dirname "$0")"
 V=${1:-1.0.0}
-OFICIAL=${BK_LIBS:?pasta lib/app do pacote do BookIdle 1.0.21}
-: "${OUT:?pasta onde o compilar.sh deixou o resultado}"
+OFICIAL=${BK_LIBS:-/home/claude/bk/pkg/lib/app}
+OUT=${OUT:-/home/claude/bk/out}
 rm -rf pacote; cp -r "$OFICIAL" pacote; rm -f pacote/Squirrel.exe pacote/BookIdle_ExecutionStub.exe
 cp "$OUT/BookIdle.dll" "$OUT/IdleDeck.Core.dll" pacote/
 rm -rf pacote/Central; cp -r ../src/IdleDeck.App/Central pacote/Central

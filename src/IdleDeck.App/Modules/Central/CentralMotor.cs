@@ -221,7 +221,9 @@ public sealed partial class CentralMotor
                     foreach (var tela in _telas.Where(x => alvo == 0 || x.Id == alvo).ToList()) tela.Mandar(dados);
                     break;
                 case "site":
-                    _ = EnviarSiteAsync(Texto(m, "texto") ?? "", Texto(m, "todos"));
+                    _ = EnviarSiteAsync(Texto(m, "texto") ?? "", Texto(m, "todos"), SiteDoRanking.ArquivosDoPvp
+                        .Select(nome => (nome, texto: m.TryGetProperty("pvp", out var p) && p.ValueKind == JsonValueKind.Object ? Texto(p, nome) : null))
+                        .Where(x => x.texto is not null).ToDictionary(x => x.nome, x => x.texto!));
                     break;
                 case "aviso":
                     _host.Notificar(Texto(m, "titulo") ?? "MRdeck", Texto(m, "texto") ?? "");
@@ -273,14 +275,14 @@ public sealed partial class CentralMotor
         ParaMotor(m.ToJsonString());
     }
 
-    private async Task EnviarSiteAsync(string json, string? todos)
+    private async Task EnviarSiteAsync(string json, string? todos, Dictionary<string, string> doPvp)
     {
         string? erro;
         try
         {
-            erro = json.Length is < 200 or > 8_000_000 || todos?.Length > 12_000_000 ? "Os dados do site vieram vazios ou grandes demais."
+            erro = json.Length is < 200 or > 8_000_000 || todos?.Length > 12_000_000 || doPvp.Values.Any(x => x.Length > 4_000_000) ? "Os dados do site vieram vazios ou grandes demais."
                 : _chaveDoSite.Ler() is not { Length: > 0 } chave ? "O Windows não abriu a chave do GitHub. Ligue o envio de novo."
-                : await _siteDoRanking.EnviarAsync(chave, json, todos);
+                : await _siteDoRanking.EnviarAsync(chave, json, todos, doPvp);
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { erro = "Não consegui falar com o GitHub. Tento de novo em alguns minutos."; }
         catch (Exception e) when (e is InvalidOperationException or JsonException) { App.Log(e); erro = "O GitHub respondeu algo que não entendi."; }

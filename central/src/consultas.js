@@ -34,6 +34,8 @@ class Consultas {
   async folga(sobra = 20, sair = () => false) {
     while (!sair()) { const agora = Date.now(); this.feitas = this.feitas.filter((x) => agora - x < this.janela); if (this.feitas.length < this.maximo - sobra) return; await espera(Math.min(2000, Math.max(50, this.feitas[0] + this.janela - agora))); }
   }
+  // Há espaço no limite para uma leitura de fundo, sem atrapalhar o que você abrir agora?
+  livre(sobra = 20) { const agora = Date.now(); this.feitas = this.feitas.filter((x) => agora - x < this.janela); return this.feitas.length < this.maximo - sobra; }
   abertas() { const l = this.contas(); if (!l.length) throw new Error('Abra pelo menos uma conta no programa e espere o jogo carregar.'); return l; }
   // q: { lista: 'p5' | 'shiny' | 'forte' | 'rmt', busca, tipos, soAVenda, ordem, criterios, pagina }
   lista(q, novo = false) {

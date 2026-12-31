@@ -73,6 +73,13 @@
     for (let i = 0; i < 11; i++) { const m = i === 0 ? 0 : (lo + hi) / 2; k = Math.exp(m); if (placar(u, escalar(b, k), i < 5 ? n / 2 : n) / (i < 5 ? n / 2 : n) > alvo) lo = m; else hi = m; if (hi - lo < 0.012) break; }
     return Math.exp((lo + hi) / 2);
   }
+  // A melhor posição: parte da natural (ou da que já é boa) e troca casas enquanto ganhar mais, sempre nas mesmas lutas
+  function posicao(t, b, { de = null, passos = 40, n = 96, semente = 1 } = {}) {
+    const rnd = sorteio(Math.imul(semente + 3, 2654435761)); const perto = (c) => { const a = T.CASAS[c]; const l = T.CASAS.map((x, i) => [i, Math.abs(x.cx - a.cx) + Math.abs(x.fileira - a.fileira)]).filter(([i, d]) => i !== c && d <= 2); return l[Math.floor(rnd() * l.length)][0]; };
+    let m = de ?? casasDe(t); let v = placar(unidades(t, m), b, n, 9000) / n;
+    for (let p = 0; p < passos; p++) { const k = [...m]; const i = Math.floor(rnd() * t.length); const c = rnd() < 0.45 ? Math.floor(rnd() * 30) : perto(k[i]); const j = k.indexOf(c); if (j === i) continue; if (j >= 0) k[j] = k[i]; k[i] = c; const u = unidades(t, k); if (placar(u, b, n / 4, 9000) / (n / 4) < v - 0.1) continue; const w = placar(u, b, n, 9000) / n; if (w > v) { v = w; m = k; } }
+    return m;
+  }
   // Contra quais Pokémons o time mais ganha e mais perde nessas lutas
   function contraQuem(u, b, n) {
     const m = new Map(); let total = 0;
@@ -139,6 +146,9 @@
       contra: ({ t, n }) => contraQuem(unidades(t), B, n),
       tipos: ({ t }) => tiposDoTime(t),
       casas: ({ t }) => casasDe(t),
+      papeis: ({ t }) => t.map((x) => T.papel(especie(x.e).b)),
+      posicao: ({ t, de, passos, semente }) => posicao(t, B, { de, passos, semente }),
+      nasCasas: ({ t, casas, n, ini }) => placar(unidades(t, casas), B, n, ini),
       // força de cada candidato, como está e (para quem é de nível baixo ou ainda evolui) já evoluído no nível `teto`
       triar: ({ l, teto }) => l.map((x) => { const f = finais(x.e); const evolui = f.length > 1 || f[0] !== especie(x.e)?.id; let m = null; for (const e of f) { const y = { ...x, e, n: Math.max(teto, x.n), ...(x.z ? { f: ladoDe(e) } : {}) }; const v = forcaDe(y); if (v !== null && (!m || v > m[0])) m = [v, e]; } return [evolui ? null : forcaDe(x), m?.[0] ?? null, m?.[1] ?? x.e, evolui ? 1 : 0]; }),
       hunts: ({ l, n }) => l.map((x) => huntGeral(x, n)),
@@ -146,5 +156,5 @@
     };
   }
 
-  root.SimTime = { ops, finais, U, T, M, especie, entrada, hpDe, peloHp, nivelReal, banco, escalar, placar, calibrar, contraQuem, unidades, casasDe, forcaDe, forcaDeHunt, tiposDoTime, huntGeral, alvos, vezes, ladoDe, media };
+  root.SimTime = { ops, finais, U, T, M, especie, entrada, hpDe, peloHp, nivelReal, banco, escalar, placar, calibrar, contraQuem, posicao, unidades, casasDe, forcaDe, forcaDeHunt, tiposDoTime, huntGeral, alvos, vezes, ladoDe, media };
 })(typeof self !== 'undefined' ? self : globalThis);

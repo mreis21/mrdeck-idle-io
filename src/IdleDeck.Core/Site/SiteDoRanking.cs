@@ -17,6 +17,8 @@ public sealed class SiteDoRanking(HttpClient http, string api = "https://api.git
     public const string Arquivo = "dados.json";
     /// <summary>O resto do ranking, que o site abre logo depois do primeiro.</summary>
     public const string ArquivoDeTodos = "todos.json";
+    /// <summary>Os arquivos do guia de comps e do simulador: o que cada elo usa e os times de quem está no Ranqueado.</summary>
+    public static readonly string[] ArquivosDoPvp = ["pvp.json", "times.json"];
 
     /// <summary>Confere se a chave abre o repositório e pode escrever nele. Nulo quando está tudo certo; senão, o que dizer para a pessoa.</summary>
     public async Task<string?> ConferirAsync(string chave, CancellationToken cancel = default)
@@ -30,12 +32,13 @@ public sealed class SiteDoRanking(HttpClient http, string api = "https://api.git
         return codigo == HttpStatusCode.Created ? null : "A chave abre o repositório, mas não pode escrever. Em Permissions, deixe Contents como Read and write.";
     }
 
-    /// <summary>Troca os arquivos de dados, os dois no mesmo envio. Nulo quando deu certo; senão, o que dizer para a pessoa.</summary>
-    public async Task<string?> EnviarAsync(string chave, string json, string? todos = null, CancellationToken cancel = default)
+    /// <summary>Troca os arquivos de dados, todos no mesmo envio. Nulo quando deu certo; senão, o que dizer para a pessoa.</summary>
+    public async Task<string?> EnviarAsync(string chave, string json, string? todos = null, IReadOnlyDictionary<string, string>? doPvp = null, CancellationToken cancel = default)
     {
         static JsonObject Folha(string nome, string texto) => new() { ["path"] = nome, ["mode"] = "100644", ["type"] = "blob", ["content"] = texto };
         var folhas = new JsonArray(Folha(Arquivo, json));
         if (!string.IsNullOrEmpty(todos)) folhas.Add(Folha(ArquivoDeTodos, todos));
+        foreach (var nome in ArquivosDoPvp) if (doPvp is not null && doPvp.TryGetValue(nome, out var texto) && texto.Length > 2) folhas.Add(Folha(nome, texto));
         var (codigo, corpo) = await PedirAsync(HttpMethod.Post, "/git/trees", chave, new JsonObject { ["tree"] = folhas }, cancel);
         if (codigo != HttpStatusCode.Created) return Motivo(codigo);
         (codigo, corpo) = await PedirAsync(HttpMethod.Post, "/git/commits", chave, new JsonObject
