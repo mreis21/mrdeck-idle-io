@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ranking do PokeIdle: Pokémons mais fortes, preços do RMT e IVs</title>
-<meta name="description" content="Ranking dos Pokémons mais fortes do pokeidle.io, com dono, nota, IVs que importam e quanto cada um vale no RMT. Filtre por tipo, shiny, P5 e pelo que cabe no seu bolso.">
+<meta name="description" content="Ranking dos Pokémons mais fortes do pokeidle.io, com dono, nota, IVs que importam e quanto cada um vale no RMT. Simule seu time de PvP e veja quem vale a pena colocar no lugar de quem.">
 <meta name="google-site-verification" content="mYoHqixvyy77ROfVYdAeeLDKw5_vUHGtVvPDEUaMQfI">
 <link rel="canonical" href="https://mreis21.github.io/mrdeck-idle-io/">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https://pokeidle.io; connect-src 'self' https://abacus.jasoncameron.dev https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https://pokeidle.io; worker-src 'self'; connect-src 'self' https://abacus.jasoncameron.dev https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="MRdeck, ranking do PokeIdle">
@@ -24,7 +24,7 @@
 <link rel="preconnect" href="https://pokeidle.io">
 <link rel="preload" href="https://raw.githubusercontent.com/mreis21/mrdeck-idle-io/dados/dados.json" as="fetch" crossorigin>
 <link rel="preload" href="barlow-condensed-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="site.css?v=411">
+<link rel="stylesheet" href="site.css?v=420">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"MRdeck, ranking do PokeIdle","alternateName":["Ranking do PokeIdle","MRdeck"],"url":"https://mreis21.github.io/mrdeck-idle-io/","inLanguage":"pt-BR"}</script>
 </head>
 <body>
@@ -38,7 +38,7 @@
 <section id="sobre">
   <div>
     <h2>O que tem aqui</h2>
-    <p>Este site mostra os Pokémons mais fortes do <b>PokeIdle</b> (pokeidle.io), quem é o dono, a nota de cada um e por quanto ele costuma sair no RMT. Dá para ver o ranking geral, por tipo e por Pokémon, achar qualquer treinador pelo nick e ver só o que está à venda dentro do que você quer gastar.</p>
+    <p>Este site mostra os Pokémons mais fortes do <b>PokeIdle</b> (pokeidle.io), quem é o dono, a nota de cada um e por quanto ele costuma sair no RMT. Dá para ver o ranking geral, por tipo e por Pokémon, achar qualquer treinador pelo nick e ver só o que está à venda dentro do que você quer gastar. O <a href="#time">simulador de time</a> mostra os pontos fracos do seu time de PvP e quem colocar no lugar de quem, e o <a href="#vale">Vale a pena?</a> diz se compensa trocar um Pokémon.</p>
     <p>Os IVs brilham só onde aquele Pokémon usa. Um 32 de Ataque num que bate de Ataque Especial fica apagado, porque não ajuda.</p>
   </div>
   <div>
@@ -51,10 +51,14 @@
 <dialog id="dlg"></dialog>
 <div id="aviso" role="status" aria-live="polite"></div>
 <noscript><p>Ligue o JavaScript do navegador para ver o ranking.</p></noscript>
-<script src="arte.js?v=411"></script>
-<script src="ivs.js?v=411"></script>
-<script src="paginas.js?v=411"></script>
-<script src="ponte.js?v=411"></script>
-<script src="site.js?v=411"></script>
+<script src="arte.js?v=420"></script>
+<script src="ivs.js?v=420"></script>
+<script src="paginas.js?v=420"></script>
+<script src="ponte.js?v=420"></script>
+<script src="especies.js?v=420"></script>
+<script src="site.js?v=420"></script>
+<script src="sim/ficha.js?v=420"></script>
+<script src="sim/plano.js?v=420"></script>
+<script src="time.js?v=420"></script>
 </body>
 </html>
