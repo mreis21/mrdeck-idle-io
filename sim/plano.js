@@ -107,6 +107,13 @@
     const time = melhor.tr.reduce((t, c) => trocar(t, c.i, c.y), meu); return vivo() ? { ...melhor, time, casas: await pool.pede('casas', { t: time }), custo: melhor.tr.reduce((s, c) => s + c.custo, 0), ganho: melhor.v - hoje } : null;
   }
 
+  // ---- Onde pôr cada um: cada trabalhador procura por um caminho, e a melhor é conferida em lutas que não participaram da busca ----
+  async function posicionar(pool, t, { vivo = () => true, de = null, passos = 40 } = {}) {
+    const natural = await pool.pede('casas', { t }); const achadas = await Promise.all(Array.from({ length: Math.max(2, pool.n) }, (_, i) => pool.pede('posicao', { t, de: i === 0 && de ? de : natural, passos, semente: i + 1 }))); if (!vivo()) return null;
+    const ops = [...new Map([natural, ...(de ? [de] : []), ...achadas].map((c) => [c.join(), c])).values()]; const N = 320; const vs = await Promise.all(ops.map((casas) => pool.pede('nasCasas', { t, casas, n: N, ini: 20000 }))); if (!vivo()) return null;
+    const m = vs.reduce((q, v, i) => (v > vs[q] ? i : q), 0); return { casas: ops[m], v: vs[m] / N, antes: vs[0] / N, natural };
+  }
+
   // ---- Vale a pena trocar este por outro, para upar ----
   async function hunts(pool, atual, cands, { teto, vivo = () => true, parcial = () => {} }) {
     const n = Math.max(1, Math.min(teto, Math.max(atual.n, teto * 0.7))); const [[minha], [f0], fs] = await Promise.all([pool.pede('hunts', { l: [atual], n }), pool.pede('triarHunt', { l: [atual], teto }), pool.pede('triarHunt', { l: cands.map((c) => c.x), teto })]);
@@ -119,5 +126,5 @@
     const entra = async (c) => { let g = c.y.n / Math.sqrt(Math.max(1.02, c.rend)); for (let v = 0; v < 2; v++) { const [h] = await pool.pede('hunts', { l: [{ ...c.y, n: Math.max(1, Math.round(g)) }], n }); g /= Math.max(0.6, nota(h)) ** 0.7; } return { ...c, entra: Math.min(c.y.n, Math.max(c.x.n, Math.ceil(g / 10) * 10)) }; };
     return { minha, prontos: p.filter((c) => c.rend > 1.06).sort((a, b) => b.rend - a.rend), treino: (await Promise.all(t.filter((c) => c.rend > 1.12).sort((a, b) => b.rend - a.rend).slice(0, 14).map(entra))) };
   }
-  root.SimPlano = { lerTracker, darZ, analisar, trocas, upar, combinar, hunts, nivelReal };
+  root.SimPlano = { lerTracker, darZ, analisar, trocas, upar, combinar, posicionar, hunts, nivelReal };
 })(typeof self !== 'undefined' ? self : globalThis);
