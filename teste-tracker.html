@@ -1,0 +1,3 @@
+<!doctype html><meta charset="utf-8"><meta name="robots" content="noindex"><title>teste</title><meta name="referrer" content="no-referrer"><pre id="o">lendo…</pre><script>
+const o=document.getElementById('o');(async()=>{for(const u of ['https://pokeidle.io/tracker/api/jogador?nick=Mreis21','https://pokeidle.io/tracker/api/meta?faixa=todas&ordem=uso&pagina=0']){try{const r=await fetch(u,{credentials:'omit'});const t=await r.text();o.textContent+='\n'+u+' '+r.status+' '+t.length+' '+t.slice(0,120);}catch(e){o.textContent+='\n'+u+' ERRO '+e.message;}}o.textContent+='\nfim';})();
+</script>
