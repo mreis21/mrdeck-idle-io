@@ -33,7 +33,8 @@
     return l.map((t) => ({ t, u: unidades(t, casasHabito(t, rnd), L) }));
   }
   // De 0 a 1: quantas lutas o time ganha. Cada luta usa um adversário e um sorteio só dela, metade de cada lado do tabuleiro.
-  function chance(u, b, n, ini = 0) { let s = 0; for (let j = 0; j < n; j++) { const k = ini + j; const a = b[k % b.length].u; const troca = (k + Math.floor(k / b.length)) % 2 === 1; const r = troca ? M.lutar(a, u, k * 13 + 1) : M.lutar(u, a, k * 13 + 1); s += r.empate ? 0.5 : r.venceuA !== troca ? 1 : 0; } return s / n; }
+  let feitas = 0; // quantas lutas já foram feitas, para o guia contar
+  function chance(u, b, n, ini = 0) { let s = 0; feitas += n; for (let j = 0; j < n; j++) { const k = ini + j; const a = b[k % b.length].u; const troca = (k + Math.floor(k / b.length)) % 2 === 1; const r = troca ? M.lutar(a, u, k * 13 + 1) : M.lutar(u, a, k * 13 + 1); s += r.empate ? 0.5 : r.venceuA !== troca ? 1 : 0; } return s / n; }
 
   // ---- A posição: parte da natural e troca casas enquanto o time ganhar mais ----
   function posicoes(l, b, L, { passos = 60, n = 160, semente = 1, z = null, de = null } = {}) {
@@ -59,7 +60,7 @@
 
   // ---- O que cada um faz no time ----
   function papeis(l, casas, b, L, n = 160, z = null) {
-    const u = unidades(l, casas, L, z); const r = l.map(() => ({ dano: 0, levou: 0, abates: 0, cai: 0 })); const contra = new Map(); let ganhou = 0;
+    const u = unidades(l, casas, L, z); const r = l.map(() => ({ dano: 0, levou: 0, abates: 0, cai: 0 })); const contra = new Map(); let ganhou = 0; feitas += n;
     for (let k = 0; k < n; k++) {
       const a = b[k % b.length]; const f = M.lutar(u, a.u, k * 17 + 5); const v = f.empate ? 0.5 : f.venceuA ? 1 : 0; ganhou += v;
       for (const x of f.unidades) if (x.lado === 0) { const y = r[x.slot]; y.dano += x.est.dano; y.levou += x.est.recebido; y.abates += x.est.abates; y.cai += x.vivo ? 0 : 1; }
@@ -96,5 +97,5 @@
     const n = (e) => S.especie(e).n; const estrela = l.map((e, i) => [e, dano?.[i] ?? 0]).sort((a, b) => b[1] - a[1]).map(([e]) => n(e)); const t = S.especie(l[0]).t.find((x) => l.every((e) => S.especie(e).t.includes(x))); if (t) return `Só ${TIPO_PT[t]}`;
     const ps = l.map((e) => U.passiveOf(e)); const m = MARCANTE.find(([p]) => ps.includes(p)); return ps.filter(Boolean).length >= 3 && m ? `${m[1]} com ${estrela[0]}` : `${estrela[0]} e ${estrela[1]}`;
   }
-  root.SimComps = { ELOS, folga, rende, nomear, campo, chance, unidades, naturais, posicoes, buscar, papeis, ordemDoZ, trocas, duelo, ficha, papel, ehMega, lendario, tipoZ, sorteio };
+  root.SimComps = { ELOS, casasHabito, lutas: () => feitas, folga, rende, nomear, campo, chance, unidades, naturais, posicoes, buscar, papeis, ordemDoZ, trocas, duelo, ficha, papel, ehMega, lendario, tipoZ, sorteio };
 })(typeof self !== 'undefined' ? self : globalThis);

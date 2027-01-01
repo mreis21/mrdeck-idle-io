@@ -33,7 +33,7 @@ const J = require('./nota-jogo');
 
 const app = window.chrome.webview;
 const mandar = (o) => app.postMessage(o);
-let contas = null; let vendas = null; let historico = null; let precos = null; let pvp = null; let cartas = null; let ofertas = null; let revezar = null; let consultas = null; let ranking = null; let coleta = null; let partidas = null; let melhores = null; let cfg = null; let bonecos = null; let siteErro = null; let figuras = null; let ranqueado = null; let guia = null; const site = { ligado: false, em: null, erro: null, indo: false };
+let contas = null; let vendas = null; let historico = null; let precos = null; let pvp = null; let cartas = null; let ofertas = null; let revezar = null; let consultas = null; let ranking = null; let coleta = null; let partidas = null; let melhores = null; let cfg = null; let bonecos = null; let siteErro = null; let figuras = null; let ranqueado = null; let guia = null; let colunas = null; const site = { ligado: false, em: null, erro: null, indo: false };
 const TIPOS_JOGO = ['FIRE', 'WATER', 'GRASS', 'ELECTRIC', 'NORMAL', 'ICE', 'FIGHTING', 'POISON', 'GROUND', 'FLYING', 'PSYCHIC', 'BUG', 'ROCK', 'GHOST', 'DRAGON', 'DARK', 'STEEL', 'FAIRY'];
 const telas = new Map(); // tela -> { pagina, sub, conta, visto }
 const escutas = new Map(); // conta -> Escuta
@@ -77,7 +77,7 @@ function iniciar(m) {
   // o Ranqueado para o site: só no programa de quem envia o site
   const principal = () => { const l = contas.visiveis().map((c) => contas.viva(c.id).estado).filter((e) => e.nick).sort((a, b) => (b.level ?? 0) - (a.level ?? 0)); return l[0]?.nick ?? null; };
   ranqueado = new Ranqueado({ arquivo: '/dados/ranqueado.json', consultas, eu: principal, ...(window.__rapido ? { entre: 300, gravarEm: 0 } : {}) });
-  guia = new Guia({ arquivo: '/dados/guia-comps.json', base: require('../site-time/guia-base.json').guia, ranqueado });
+  guia = new Guia({ arquivo: '/dados/guia-comps.json', base: require('../site-time/guia-base.json').guia, ranqueado, elenco: () => colunas });
   pvp.on('mudou', atualizar);
   precos.on('mudou', atualizar);
   setInterval(() => { vendas.salvar(); historico.salvar(); }, 60e3);
@@ -87,7 +87,7 @@ function iniciar(m) {
   setInterval(() => coleta.vez(() => !ranking.leitura && [...escutas.values()].some((e) => e.conectada)).catch((e) => { if (!/consultas|respondeu|caiu|Feche|Abra/.test(e.message)) console.error('vendas:', e); }), window.__rapido ? 1500 : 60e3);
   setInterval(() => vezDoSite().catch((e) => console.error('site:', e)), window.__rapido ? 1500 : 60e3);
   setInterval(() => ranqueado.vez(() => site.ligado && !ranking.leitura && !(window.__rapido && ranqueado.lidos().jogadores >= 8) && [...escutas.values()].some((e) => e.conectada)).catch((e) => console.error('ranqueado:', e.message)), window.__rapido ? 400 : 15e3);
-  if (!window.__rapido) setInterval(() => guia.vez(() => site.ligado && !pvp.ocupado && !site.indo).catch((e) => console.error('guia:', e.message)), 5 * 60e3);
+  if (!window.__rapido) setInterval(() => guia.vez(() => site.ligado && !pvp.ocupado && !site.indo).catch((e) => console.error('guia:', e.message)), 60e3);
   setInterval(() => { ultimoResumo = ''; atualizar(); }, 60e3); // sinal de vida para o programa
   if (Array.isArray(m.contas)) ligarContas(m.contas);
   atualizar();
@@ -196,11 +196,11 @@ async function textoDoSite(junto = false) {
     const k = resto && f.id ? `${f.id}|${f.speciesId}|${f.level}|${f.refinoTotal ?? 0}` : null; const ja = k && precoDoResto.get(k); if (ja) { valor.set(f, ja.p); continue; }
     const p = precos.precosDe(f); valor.set(f, p); if (k) precoDoResto.set(k, { p, em: agora + Math.random() * 6 * 3600e3 }); if (++feitas % 15 === 0) await respiro();
   } }
-  const r = ranking.paraSite((f) => valor.get(f) ?? (tem ? precos.precosDe(f) : null), (e, q) => figuras.de(e, q), { junto }); return { texto: JSON.stringify(r.dados), todos: JSON.stringify(r.todos) };
+  const r = ranking.paraSite((f) => valor.get(f) ?? (tem ? precos.precosDe(f) : null), (e, q) => figuras.de(e, q), { junto }); colunas = [r.dados.col, r.todos.col]; return { texto: JSON.stringify(r.dados), todos: JSON.stringify(r.todos) };
 }
 // O que o guia de comps e o simulador do site usam, em dois arquivos: o guia, que todo mundo abre, e os times, só de quem procura um nick
 async function doPvp() {
-  const { meta, times } = ranqueado.paraSite(); const g = guia.paraSite(); const quem = new Set([...require('../site-time/guia-base.json').desenhos, ...g.comps.flatMap((c) => [...c.t, ...c.tr.flat().map(([e]) => e), ...c.b.map(([e]) => e), ...c.m.map(([e]) => e)]), ...Object.values(g.pokes).flatMap((x) => Object.keys(x).map(Number)), ...Object.values(meta.meta).flatMap((m) => m.l.slice(0, 40).map((x) => x[0]))]);
+  const { meta, times } = ranqueado.paraSite(); const g = guia.paraSite(); const quem = new Set([...require('../site-time/guia-base.json').desenhos, ...(g.servidor?.l ?? []).flatMap((f) => [...f.t.flatMap((x) => x.m.map((m) => m[0])), ...(f.reais ?? []).flatMap((x) => x.t.map((m) => m[0]))]), ...g.comps.flatMap((c) => [...c.t, ...c.tr.flat().map(([e]) => e), ...c.b.map(([e]) => e), ...c.m.map(([e]) => e)]), ...Object.values(g.pokes).flatMap((x) => Object.keys(x).map(Number)), ...Object.values(meta.meta).flatMap((m) => m.l.slice(0, 40).map((x) => x[0]))]);
   await figuras.completar([...quem].map((id) => ({ id, shiny: false }))).catch((e) => console.error('figuras:', e.message)); const figs = {}; for (const e of quem) { const f = figuras.de(e, false); if (f) figs[e] = f; }
   return { 'pvp.json': JSON.stringify({ ...meta, guia: g, figs }), 'times.json': JSON.stringify(times) };
 }
@@ -279,7 +279,7 @@ function estado(x) {
     if (s === 'conta') base.filaXp = revezar.paraTela(k.id).fila.filter((y) => y.pl.alvo).slice(0, 10);
     if (s === 'rotina') base.rotina = Rotina.resumo(contas.d.rotina, visiveis);
   }
-  if (p === 'ranking') base.rank = { versao: ranking.versao, andando: !!ranking.andando, site: { dono: [...meusNicks(), ...contas.visiveis().map((c) => c.nome)].some((n) => String(n).toLowerCase() === 'mreis21'), em: cfg.get().siteEm ?? null, rmt: cfg.get().siteRmt ?? null, erro: siteErro ?? site.erro, ligado: site.ligado, enviado: site.em && !site.erro ? site.em : null, indo: site.indo, pvp: site.ligado ? { ...ranqueado.lidos(), guia: guia.em(), fazendo: guia.indo } : null, lendoRmt: !!ranking.lendoRmt, todos: ranking.quantos(), totalRmt: ranking.guarda.get().rmt ?? null, leitura: ranking.leitura ? { feito: ranking.leitura.feito, total: ranking.leitura.total, o: ranking.leitura.o, rmt: ranking.leitura.rmt ?? null, aviso: ranking.leitura.aviso ?? null } : null } };
+  if (p === 'ranking') base.rank = { versao: ranking.versao, andando: !!ranking.andando, site: { dono: [...meusNicks(), ...contas.visiveis().map((c) => c.nome)].some((n) => String(n).toLowerCase() === 'mreis21'), em: cfg.get().siteEm ?? null, rmt: cfg.get().siteRmt ?? null, erro: siteErro ?? site.erro, ligado: site.ligado, enviado: site.em && !site.erro ? site.em : null, indo: site.indo, pvp: site.ligado ? { ...ranqueado.lidos(), guia: guia.em(), fazendo: guia.indo, ...guia.andamento() } : null, lendoRmt: !!ranking.lendoRmt, todos: ranking.quantos(), totalRmt: ranking.guarda.get().rmt ?? null, leitura: ranking.leitura ? { feito: ranking.leitura.feito, total: ranking.leitura.total, o: ranking.leitura.o, rmt: ranking.leitura.rmt ?? null, aviso: ranking.leitura.aviso ?? null } : null } };
   if (p === 'pvp') {
     base.pvp = { contas: contas.todas().map((y) => ({ ...pvp.resumoDa(y), hora: pvp.horaDe(y), presos: (anuncios.get(y.id) ?? []).filter((l) => (escalado.get(y.id) ?? []).includes(Number(l.pokemonId))).map((l) => l.ficha?.nome ?? l.descricao ?? 'Um Pokémon do time') })) };
     if (s === 'comparar') base.meusTodos = visiveis.map((y) => ({ conta: y.id, lista: [...contas.pokemons(y.id)].sort((a, b) => b.level - a.level).slice(0, 150).map(resumoDe) }));

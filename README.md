@@ -4,7 +4,7 @@
 
 No site tem o [ranking do PokeIdle](https://mreis21.github.io/mrdeck-idle-io/), as [melhores comps do Ranqueado](https://mreis21.github.io/mrdeck-idle-io/#comps) de S+ a E por elo, [quem mais farma XP](https://mreis21.github.io/mrdeck-idle-io/#farm) em cada nível, um [simulador de time](https://mreis21.github.io/mrdeck-idle-io/#time) e uma página para cada Pokémon, com [quanto vale e quais IVs importam](https://mreis21.github.io/mrdeck-idle-io/pokemon/).
 
-## [⬇ Baixar o instalador (versão 3.11.0, 52 MB)](https://github.com/mreis21/mrdeck-idle-io/raw/instalador/MRdeck-Idle-IO-Instalador-3.11.0.exe)
+## [⬇ Baixar o instalador (versão 3.12.0, 52 MB)](https://github.com/mreis21/mrdeck-idle-io/raw/instalador/MRdeck-Idle-IO-Instalador-3.12.0.exe)
 
 ## [Ver o ranking na internet, sem instalar nada](https://mreis21.github.io/mrdeck-idle-io/)
 
@@ -38,13 +38,13 @@ No site tem o [ranking do PokeIdle](https://mreis21.github.io/mrdeck-idle-io/), 
 
 ## Instalar
 
-1. [Baixe o instalador](https://github.com/mreis21/mrdeck-idle-io/raw/instalador/MRdeck-Idle-IO-Instalador-3.11.0.exe).
+1. [Baixe o instalador](https://github.com/mreis21/mrdeck-idle-io/raw/instalador/MRdeck-Idle-IO-Instalador-3.12.0.exe).
 2. Abra o arquivo. A instalação é só para o seu usuário e não pede administrador.
 3. O Windows pode mostrar **"O Windows protegeu seu PC"**, porque o instalador não tem assinatura digital paga. Clique em **Mais informações** e em **Executar assim mesmo**.
 
 Precisa de Windows 10 ou 11 de 64 bits, com o [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) (o Windows 11 já vem com ele). Quem tem uma versão antiga instala por cima: contas, preços e histórico continuam.
 
-SHA-256 do instalador: `127bac363163ccbfa80869e64839ae072e59bfbd51b032d02762aa344a635523`
+SHA-256 do instalador: `8705b3caf4ec3ac3cc79e35ac78352e0139a411d9868999d53eff5ffb4a494c7`
 
 ## Privacidade
 
@@ -72,7 +72,7 @@ Fica no ramo [`gh-pages`](https://github.com/mreis21/mrdeck-idle-io/tree/gh-page
 cd central && npm ci && node test/unidade.test.js && node montar.js && cd ..
 (cd instalador && npm install)
 export BK_LIBS=/caminho/do/pacote/lib/app OUT=/tmp/mrdeck
-./compilar.sh 3.11.0 && (cd instalador && sh montar.sh 3.11.0)
+./compilar.sh 3.12.0 && (cd instalador && sh montar.sh 3.12.0)
 ```
 
 ## Créditos e licença

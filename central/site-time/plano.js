@@ -29,6 +29,12 @@
     return { nick: String(j.jogador.nick).slice(0, 30), nivel: Number(j.jogador.nivel) || 0, time, zs, reais: ps.map((p) => p.ele), venceu: ps.reduce((s, p) => s + p.v, 0), partidas: ps.length, comEste: iguais.length, em: ps[0].em,
       rank: r.partidas ? { pontos: r.pontos, pos: r.posicao, elo: String(r.rotulo ?? ''), v: r.vitorias, n: r.partidas } : null, perde: t2(j.counters), ganha: t2(j.vitimas) };
   }
+  // Cada partida com os dois times: espécie, nível, shiny e o HP inteiro de quem caiu, mais os tipos de Z-Move vistos
+  function partidasDe(texto) {
+    let j; try { j = typeof texto === 'string' ? JSON.parse(texto) : texto; } catch { return []; } if (!Array.isArray(j?.partidas)) return [];
+    const lado = (x) => ({ l: (Array.isArray(x?.pks) ? x.pks : []).slice(0, 5).map((k) => [Number(k.id) || 0, nivelReal(Number(k.nivel) || 1), k.shiny ? 1 : 0, Math.round(hpInteiro(k))]).filter((k) => k[0] > 0), z: [...new Set((x?.golpes ?? []).map((g) => /^(?:Z-Move|TM) ([A-Z]+)$/.exec(g?.nome ?? '')?.[1]).filter(Boolean))].length });
+    return j.partidas.slice(0, 40).map((p) => ({ em: Date.parse(p.em) || 0, pontos: Number(p.oponente?.pontos) || 0, v: p.venci === true ? 1 : 0, a: lado(p.eu), b: lado(p.ele) })).filter((p) => p.em && p.a.l.length && p.b.l.length);
+  }
   // Dá os Z-Moves vistos nas partidas a quem pode ter: um Pokémon daquele tipo, o de nível mais alto primeiro
   function darZ(l, zs, tiposDe) { for (const [tipo, ini] of zs ?? []) { const k = l.filter((x) => !x.z && tiposDe(x.e)?.includes(tipo)).sort((a, b) => b.n - a.n)[0]; if (k) { k.z = tipo; k.ini = ini; } } return l; }
 
@@ -126,5 +132,5 @@
     const entra = async (c) => { let g = c.y.n / Math.sqrt(Math.max(1.02, c.rend)); for (let v = 0; v < 2; v++) { const [h] = await pool.pede('hunts', { l: [{ ...c.y, n: Math.max(1, Math.round(g)) }], n }); g /= Math.max(0.6, nota(h)) ** 0.7; } return { ...c, entra: Math.min(c.y.n, Math.max(c.x.n, Math.ceil(g / 10) * 10)) }; };
     return { minha, prontos: p.filter((c) => c.rend > 1.06).sort((a, b) => b.rend - a.rend), treino: (await Promise.all(t.filter((c) => c.rend > 1.12).sort((a, b) => b.rend - a.rend).slice(0, 14).map(entra))) };
   }
-  root.SimPlano = { lerTracker, darZ, analisar, trocas, upar, combinar, posicionar, hunts, nivelReal };
+  root.SimPlano = { lerTracker, partidasDe, darZ, analisar, trocas, upar, combinar, posicionar, hunts, nivelReal };
 })(typeof self !== 'undefined' ? self : globalThis);

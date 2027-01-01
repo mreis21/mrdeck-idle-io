@@ -3,7 +3,7 @@
 // Só entra quem tem dado de verdade: 5 vendas ou mais em 30 dias, ou 3 ou mais no ranking.
 const fs = require('fs'); const path = require('path');
 const { especieDe, nomeDe, STATS } = require('./src/motor-pvp'); const { ivsQueUsa } = require('./src/nucleo-ivs'); const J = require('./src/nota-jogo'); const G = require('./src/nota-geral'); const { Vendas } = require('./src/vendas'); const { cambio } = require('./src/nucleo-mercado');
-const [, , SITE, VENDAS, TODOS] = process.argv; const RAIZ = 'https://mreis21.github.io/mrdeck-idle-io/'; const V = '?v=430';
+const [, , SITE, VENDAS, TODOS] = process.argv; const RAIZ = 'https://mreis21.github.io/mrdeck-idle-io/'; const V = '?v=440';
 const TIPOS = { FIRE: ['Fogo', '#e8662a'], WATER: ['Água', '#4a86e8'], GRASS: ['Planta', '#4f9e3a'], ELECTRIC: ['Elétrico', '#c99508'], NORMAL: ['Normal', '#8d8d70'], ICE: ['Gelo', '#3fa3b0'], FIGHTING: ['Lutador', '#b8392f'], POISON: ['Veneno', '#94409a'], GROUND: ['Terra', '#a97a30'], FLYING: ['Voador', '#7f78d8'], PSYCHIC: ['Psíquico', '#d8407a'], BUG: ['Inseto', '#7d8c17'], ROCK: ['Pedra', '#8a7834'], GHOST: ['Fantasma', '#64509a'], DRAGON: ['Dragão', '#5a3ae0'], DARK: ['Sombrio', '#6b5546'], STEEL: ['Aço', '#7c7ca6'], FAIRY: ['Fada', '#c9609a'] };
 const NOMES_IV = ['HP', 'Ataque', 'Defesa', 'Ataque Especial', 'Defesa Especial', 'Velocidade'];
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); const I = (n) => Math.round(n).toLocaleString('pt-BR');
