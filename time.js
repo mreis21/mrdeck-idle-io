@@ -1,7 +1,7 @@
 // O simulador de time e o "Vale a pena?". As lutas rodam no navegador de quem abre (pasta sim/); o time vem do nick, da página pública do
 // tracker que a pessoa cola, ou montado à mão. Nada do que se cola aqui sai do navegador.
 'use strict';
-const VERSAO_SIM = '430';
+const VERSAO_SIM = '440';
 const nomeE = (e) => ESP[e]?.[0] ?? D.nomes[e]?.[0] ?? `#${e}`; const tiposE = (e) => (ESP[e] ? ESP[e][1].map((i) => TIPO_N[i]) : D.nomes[e]?.[1] ?? ['NORMAL']);
 const passivaE = (e) => PASSIVAS[(ESP[e]?.[2] || 0) - 1] ?? null; const finaisE = (e) => ESP[e]?.[3] ?? [e];
 const pctg = (v) => `${Math.round(100 * v)}%`; const maisQue = (v) => (v >= 2 ? `${dec(v, 1)} vezes os` : `${Math.round(100 * Math.abs(v - 1))}% ${v >= 1 ? 'mais' : 'menos'}`); const pontosDe = (v) => `${v > 0 ? '+' : ''}${Math.round(100 * v)}%`;

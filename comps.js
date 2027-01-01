@@ -2,7 +2,7 @@
 // As notas vêm de pvp.json, que o MRdeck refaz com o que lê no tracker público do jogo. As contas de montar rodam no navegador (pasta sim/).
 'use strict';
 const ELOS_G = [['geral', 'Geral'], ['bronze', 'Bronze'], ['prata', 'Prata'], ['ouro', 'Ouro'], ['platina', 'Platina'], ['diamante', 'Diamante'], ['mestre', 'Mestre'], ['topo', 'Top 100']];
-const ABAS_G = [['comps', 'Comps'], ['pokemons', 'Pokémons'], ['montar', 'Montar com gemas'], ['posicao', 'Posição e dicas']];
+const ABAS_G = [['comps', 'Comps'], ['servidor', 'Times do servidor'], ['pokemons', 'Pokémons'], ['montar', 'Montar com gemas'], ['posicao', 'Posição e dicas']];
 const LETRAS = [['S+', '#ffd25a'], ['S', '#ff9a4f'], ['A', '#e27bd9'], ['B', '#9f8cff'], ['C', '#5fc3da'], ['D', '#83bd69'], ['E', '#a2949a']];
 const CORTES = { comp: [4, 8, 13, 19, 26, 36], poke: [12, 28, 48, 75, 105, 135] }; // a distância até as melhores do elo
 const letra = (falta, q = 'comp') => { const i = CORTES[q].findIndex((c) => falta <= c); return i < 0 ? 6 : i; };
@@ -19,7 +19,8 @@ function abrirGuia() {
   const um = (u) => fetch(u, { signal: AbortSignal.timeout(15e3) }).then((r) => (r.ok ? r.json() : null)).then((j) => (j?.v === 1 ? j : null)).catch(() => null);
   return (pedindoGuia ??= Promise.all([um(`pvp.json?v=${VERSAO_SIM}`), NO_AR ? um(`${NOVOS}pvp.json`) : null]).then(([a, b]) => {
     if (!a && !b) { pedindoGuia = null; return null; } const g = b?.guia?.comps?.length && b.guia.em > (a?.guia?.em ?? 0) ? b.guia : a?.guia ?? b?.guia; const meta = { ...(a?.meta ?? {}) }; for (const [k, m] of Object.entries(b?.meta ?? {})) if (m?.l?.length && m.em > (meta[k]?.em ?? 0)) meta[k] = m;
-    GUIA = { ...(a ?? {}), ...(b ?? {}), guia: g, meta, figs: { ...(a?.figs ?? {}), ...(b?.figs ?? {}) } }; return GUIA;
+    const outro = g === b?.guia ? a?.guia : b?.guia; if (g && !g.servidor && outro?.servidor) { g.servidor = outro.servidor; g.lutas ??= outro.lutas; }
+    GUIA = { ...(a ?? {}), ...(b ?? {}), lidos: [a?.lidos, b?.lidos].filter(Boolean).sort((x, y) => y.partidas - x.partidas)[0], guia: g, meta, figs: { ...(a?.figs ?? {}), ...(b?.figs ?? {}) } }; return GUIA;
   }));
 }
 // Os times de quem o MRdeck já leu no tracker, para o nick abrir direto no simulador
@@ -28,11 +29,25 @@ let TIMES = null; const abrirTimes = () => (TIMES ??= (NO_AR ? fetch(`${NOVOS}ti
 // Os desenhos de quem está no guia e ainda não apareceu no ranking
 function figsDoGuia() { for (const [k, f] of Object.entries(GUIA?.figs ?? {})) D.figs[k] ??= f; }
 const mediaDe = (h) => { const l = ELOS_G.slice(1, 7).map(([k]) => h[k]).filter((v) => v !== undefined); return l.length ? l.reduce((s, v) => s + v, 0) / l.length : null; };
-const folgaDe = (c, elo) => (elo === 'geral' ? (c.h.bronze === undefined ? null : mediaDe(c.h)) : c.h[elo] ?? null);
+// O que o tracker mostra em milhões de partidas: quanto cada espécie ganha no elo, em desvios da média de lá
+const REAIS_G = new Map(); const desvio = (l) => { const m = l.reduce((s, v) => s + v, 0) / Math.max(1, l.length); return [m, Math.sqrt(l.reduce((s, v) => s + (v - m) ** 2, 0) / Math.max(1, l.length)) || 1]; };
+function realDe(elo) {
+  const q = GUIA.meta?.[elo === 'topo' ? 'mestre' : elo]; if (!q) return new Map(); const ja = REAIS_G.get(elo); if (ja?.em === q.em) return ja.m; const l = q.l.filter(([e, n]) => n > q.a * 0.00002 && (ESP[e]?.[3] === undefined)); const [m, d] = desvio(l.map((x) => x[2])); const r = new Map(l.map(([e, , v]) => [e, Math.max(-2, Math.min(2, (v - m) / d))])); REAIS_G.set(elo, { em: q.em, m: r }); return r;
+}
+// Junta as duas provas: dois terços das lutas simuladas e um terço do resultado de verdade
+const juntaReal = (l, real) => { const [, d] = desvio(l.map((x) => x[0])); const [m, dz] = desvio(real); return l.map(([f], i) => f + 0.5 * d * Math.max(-2, Math.min(2, (real[i] - m) / dz))); };
+const NOTAS_G = new Map();
+function notasDoElo(elo) {
+  const ja = NOTAS_G.get(elo); if (ja && ja.g === GUIA.guia) return ja.m; const l = GUIA.guia.comps.filter((c) => c.h[elo] !== undefined); const r = realDe(elo); const z = l.map((c) => { const v = c.t.map((e) => r.get(e)).filter((x) => x !== undefined); return v.length >= 2 ? v.reduce((s, x) => s + x, 0) / 5 : 0; });
+  const f = r.size >= 20 ? juntaReal(l.map((c) => [c.h[elo]]), z) : l.map((c) => c.h[elo]); const m = new Map(l.map((c, i) => [c, f[i]])); NOTAS_G.set(elo, { g: GUIA.guia, m }); return m;
+}
+const folgaDe = (c, elo) => { if (elo !== 'geral') return notasDoElo(elo).get(c) ?? null; if (c.h.bronze === undefined) return null; return mediaDe(Object.fromEntries(ELOS_G.slice(1, 7).map(([k]) => [k, notasDoElo(k).get(c)]))); };
 const ganhaDe = (c, elo) => (elo === 'geral' ? mediaDe(c.w) : c.w[elo]);
 function compsDo(elo) { const l = GUIA.guia.comps.map((c) => ({ c, f: folgaDe(c, elo) })).filter((x) => x.f !== null).sort((a, b) => b.f - a.f); const tres = l.slice(0, 3); const topo = tres.reduce((s, x) => s + 100 + x.f, 0) / Math.max(1, tres.length); return l.map((x, i) => ({ ...x, pos: i + 1, k: letra(100 * (1 - (100 + x.f) / topo)) })); }
-const dizFolga = (f) => (f >= 1 ? [h('b', null, `+${Math.round(f)}%`), h('small', null, 'de nível')] : f <= -1 ? [h('b', null, `${Math.round(f)}%`), h('small', null, 'de nível')] : [h('b', null, '0%'), h('small', null, 'de nível')]);
-const frasFolga = (f) => (f >= 2 ? `Empata com times comuns de nível ${Math.round(f)}% maior.` : f <= -2 ? `Só empata com times comuns de nível ${Math.round(-f)}% menor.` : 'Empata com times comuns do mesmo nível.');
+// Até que nível de adversário ela vence, partindo do nível comum do elo
+const ateNivel = (f, elo) => { const v = NIVEL_ELO()[elo] * (1 + f / 100); return Math.round(v / (v >= 3000 ? 50 : 10)) * (v >= 3000 ? 50 : 10); };
+const dizFolga = (f) => (G.elo !== 'geral' ? [h('small', null, 'vence até nível'), h('b', null, I(ateNivel(f, G.elo)))] : [h('b', null, `${f >= 1 ? '+' : ''}${Math.round(f)}%`), h('small', null, 'de nível')]);
+const frasFolga = (f) => (G.elo !== 'geral' ? `Com os cinco no nível ${I(NIVEL_ELO()[G.elo])}, vence times comuns de até nível ${I(ateNivel(f, G.elo))}.` : f >= 2 ? `Vence times comuns de nível até ${Math.round(f)}% maior.` : f <= -2 ? `Só vence times comuns de nível ${Math.round(-f)}% menor.` : 'Empata com times comuns do mesmo nível.');
 
 // ---- O tabuleiro ----
 function mesa(time, casas, { tam = 44, novos = [], nomes = false, ao = null } = {}) {
@@ -45,20 +60,24 @@ const selo1 = (k) => h('span.letra', { style: `--l:${LETRAS[k][1]}` }, LETRAS[k]
 
 // ---- A página ----
 let G = { elo: 'geral', aba: 'comps', quais: '' };
+const abaAVista = () => setTimeout(() => { const b = $('.guia .abas2 [aria-selected="true"]'); const c = b?.closest('.abas2'); if (c && c.scrollWidth > c.clientWidth) c.scrollLeft = b.offsetLeft - 40; }, 30);
 const linkG = (elo, aba) => `#comps/${elo}${aba && aba !== 'comps' ? `/${aba}` : ''}`;
 function comps(arg) {
-  const [e, a, extra] = String(arg ?? '').split('/'); G.elo = ELOS_G.some(([k]) => k === e) ? e : 'geral'; G.aba = ABAS_G.some(([k]) => k === a) ? a : 'comps'; if (a === 'ver' && extra) setTimeout(() => { const c = GUIA?.guia.comps.find((x) => String(x.i) === extra); if (c && !$('#dlg').open) abrirComp(c); }, 60);
+  const [e, a, extra] = String(arg ?? '').split('/'); G.elo = ELOS_G.some(([k]) => k === e) ? e : 'geral'; G.aba = ABAS_G.some(([k]) => k === a) ? a : 'comps'; SV.teto = G.aba === 'servidor' ? Number(extra) || 0 : 0; if (a === 'ver' && extra) setTimeout(() => { const c = GUIA?.guia.comps.find((x) => String(x.i) === extra); if (c && !$('#dlg').open) abrirComp(c); }, 60);
   if (!GUIA) { abrirGuia().then((g) => { if (location.hash.startsWith('#comps')) { if (g) desenhar(); else $('#conteudo').replaceChildren(h('div.vazio', null, h('p', null, 'O guia não carregou. Veja a internet e tente de novo.'), h('button', { type: 'button', onclick: () => desenhar() }, 'Tentar de novo'))); } }); return h('div.esperando', null, h('h1', null, 'Melhores comps do Ranqueado'), h('p', null, 'Carregando o guia…')); }
   figsDoGuia(); const l = compsDo(G.elo); const nomeElo = ELOS_G.find(([k]) => k === G.elo)[1];
   const elos = h('nav.elosg', { 'aria-label': 'Elo' }, ELOS_G.map(([k, n]) => h('a', { href: linkG(k, G.aba), 'aria-current': k === G.elo ? 'true' : null }, n)));
-  const abas = h('div.abas2', null, h('div', { role: 'tablist', 'aria-label': 'Partes do guia' }, ABAS_G.map(([k, n]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(G.aba === k), onclick: () => { const y = scrollY; history.replaceState(null, '', linkG(G.elo, k)); ultima = `comps/${G.elo}${k === 'comps' ? '' : `/${k}`}`; desenhar(); scrollTo(0, y); } }, n))));
-  return [campeaDoElo(l, nomeElo, elos), h('div.simula.guia', null, abas, G.aba === 'pokemons' ? pokesDoElo(nomeElo) : G.aba === 'montar' ? montarTela() : G.aba === 'posicao' ? posicaoEDicas() : camadas(l, nomeElo))];
+  abaAVista(); const noSv = G.aba === 'servidor' && faixasSv().length > 0; if (!faixasSv().some((f) => f.teto === SV.teto)) SV.teto = 0;
+  const abas = h('div.abas2', null, h('div', { role: 'tablist', 'aria-label': 'Partes do guia' }, ABAS_G.filter(([k]) => k !== 'servidor' || faixasSv().length).map(([k, n]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(G.aba === k), onclick: () => { const y = scrollY; history.replaceState(null, '', linkG(G.elo, k)); ultima = `comps/${G.elo}${k === 'comps' ? '' : `/${k}`}`; desenhar(); scrollTo(0, y); } }, n))));
+  return [noSv ? capaSv(navSv()) : campeaDoElo(l, nomeElo, elos), h('div.simula.guia', null, abas, noSv ? telaSv() : G.aba === 'pokemons' ? pokesDoElo(nomeElo) : G.aba === 'montar' ? montarTela() : G.aba === 'posicao' ? posicaoEDicas() : camadas(l, nomeElo))];
 }
 const NIVEL_ELO = () => GUIA.guia.L; const textoElo = (k) => (k === 'geral' ? 'A média dos seis elos, para quem ainda está subindo.' : k === 'topo' ? 'Os 100 primeiros da tabela, todos de Mega shiny e nível acima de 10 mil.' : `Treinadores perto do nível ${I(NIVEL_ELO()[k])}.`);
+// Em quantas lutas e partidas as notas se apoiam
+const contasDoGuia = () => { const p = Object.values(GUIA.meta ?? {}).reduce((s, m) => s + (m.a || 0), 0) / 10; return [GUIA.guia.lutas ? quantas(GUIA.guia.lutas, 'lutas simuladas') : null, p > 1e6 ? `as vitórias de ${quantas(p, 'partidas do tracker')}` : null, GUIA.lidos?.partidas ? `${I(GUIA.lidos.partidas)} partidas lidas uma a uma` : null].filter(Boolean).join(', ').replace(/, ([^,]*)$/, ' e $1').replace(/^./, (x) => x.toUpperCase()) + '.'; };
 function campeaDoElo(l, nomeElo, elos) {
   const { c, f } = l[0]; const g = GUIA.guia;
   return h('section.arena.guiah', { style: `--cor:${corDe(c)}` }, h('div.piso', { 'aria-hidden': 'true' }), h('div.dentro', null,
-    h('div.fala', null, h('h1', null, 'Melhores comps do Ranqueado'), elos, h('p', null, textoElo(G.elo)), h('div.campea', null, selo1(0), h('div', null, h('h2', null, c.n), h('p', null, `A melhor ${G.elo === 'geral' ? 'na média' : `do ${nomeElo}`}. Ganha ${Math.round(ganhaDe(c, G.elo))} de cada 100 lutas no mesmo nível. ${frasFolga(f)}`))), h('p.botoes', null, h('button.cheio', { type: 'button', onclick: () => abrirComp(c) }, 'Ver a comp completa'), h('button', { type: 'button', onclick: () => montarEsta(c) }, 'Montar com gemas')), h('p.lido', null, `Notas feitas ${quando(g.em)}. ${GUIA.lidos?.partidas ? `${plural(GUIA.lidos.partidas, 'partida lida', 'partidas lidas')} no tracker do jogo.` : ''}`)),
+    h('div.fala', null, h('h1', null, 'Melhores comps do Ranqueado'), elos, h('p', null, textoElo(G.elo)), h('div.campea', null, selo1(0), h('div', null, h('h2', null, c.n), h('p', null, `A melhor ${G.elo === 'geral' ? 'na média' : `do ${nomeElo}`}. Ganha ${Math.round(ganhaDe(c, G.elo))} de cada 100 lutas no mesmo nível. ${frasFolga(f)}`))), h('p.botoes', null, h('button.cheio', { type: 'button', onclick: () => abrirComp(c) }, 'Ver a comp completa'), h('button', { type: 'button', onclick: () => montarEsta(c) }, 'Montar com gemas')), h('p.lido', null, `Refeito ${quando(g.em)}, e de novo todo dia. ${contasDoGuia()}`)),
     h('div.palcom', null, mesa(doGuia(c), c.c, { tam: matchMedia('(max-width: 640px)').matches ? 32 : 54, ao: () => abrirComp(c) }))));
 }
 function cartaComp({ c, f, k }) {
@@ -69,7 +88,7 @@ function camadas(l, nomeElo) {
   const filtro = (k, t) => h('button', { type: 'button', 'aria-pressed': String(G.quais === k), onclick: () => { G.quais = k; const y = scrollY; desenhar(); scrollTo(0, y); } }, t); const temMega = l.some(({ c }) => c.t.some((e) => /^Mega /.test(nomeE(e)))) && G.elo !== 'topo';
   const serve = ({ c }) => { const m = c.t.some((e) => /^Mega /.test(nomeE(e))); const p = c.t.filter((e) => ESP[e]?.[2]).length; return G.quais === 'sem' ? !m : G.quais === 'com' ? m : G.quais === 'ps' ? p >= 4 : G.quais === 'pop' ? c.g === 'popular' : G.quais === 'mono' ? c.g === 'mono' : true; };
   const v = l.filter(serve);
-  return [h('p.comoler', null, 'Todas lutaram com o mesmo nível, potência e IVs, então a nota compara só a escolha dos cinco e a posição. O número é a folga: ', h('b', null, '+30% de nível'), ' quer dizer que ela empata com times comuns do elo que têm 30% mais nível.'),
+  return [h('p.comoler', null, 'Todas lutaram com o mesmo nível, potência e IVs, então a nota compara só a escolha dos cinco e a posição. Dois terços dela vêm das lutas simuladas e um terço do quanto cada Pokémon ganha de verdade no tracker. ', G.elo === 'geral' ? [h('b', null, '+30% de nível'), ' quer dizer que ela vence times comuns com até 30% mais nível.'] : 'O número é até que nível de time comum ela vence.'),
     h('div.f3.filtrosg', null, h('fieldset.grupo', null, h('legend', null, 'Mostrar'), filtro('', 'Todas'), filtro('ps', '4 ou 5 passivas'), filtro('pop', 'Com Pokémons comuns'), G.elo === 'topo' ? null : filtro('mono', 'De um tipo só'), temMega ? [filtro('sem', 'Sem Mega'), filtro('com', 'Com Mega')] : null)),
     h('div.camadas', null, LETRAS.map(([n, cor], k) => { const x = v.filter((y) => y.k === k); return x.length ? h('section.camada', { style: `--l:${cor}`, 'aria-label': `Classe ${n}` }, h('h2', null, n), h('div.nac', null, x.map(cartaComp))) : null; })), v.length ? null : h('div.vazio', null, h('p', null, 'Nenhuma comp com esse filtro neste elo.')),
     h('p.fraco.rodape1', null, `As lutas são simuladas com as regras do jogo contra times que aparecem no ${G.elo === 'geral' ? 'Ranqueado' : nomeElo}. No jogo, nível, shiny e P5 pesam mais que a comp: um time comum bem mais forte ainda ganha de uma S+.`)];
@@ -94,6 +113,7 @@ function abrirComp(c) {
       h('section', null, h('h2', null, 'Por que funciona'), h('ul.pq', null, porqueComp(c).map((x) => h('li', null, x)))),
       h('section', null, h('h2', null, 'Quem faz o quê'), h('ol.membros', null, ordem.map(um))),
       h('section.fef', null, h('div.bom', null, h('h2', null, 'Ganha mais de'), c.b.length ? carinhas(c.b.map(([e, v]) => [e, v / 100])) : null, c.du?.g.length ? [h('p.fraco', null, 'Comps que ela vence'), h('ul.pq', null, c.du.g.map(outra))] : null), h('div.mau', null, h('h2', null, 'Sofre contra'), c.m.length ? carinhas(c.m.map(([e, v]) => [e, v / 100])) : null, c.du?.p.length ? [h('p.fraco', null, 'Comps que ganham dela'), h('ul.pq', null, c.du.p.map(outra))] : null)),
+      c.nl || c.r ? h('section', null, h('h2', null, 'De onde vem a nota'), h('ul.pq', null, c.nl ? h('li', null, `${I(c.nl)} lutas simuladas só desta comp, contra times de cada elo.`) : null, h('li', null, 'O quanto cada um dos cinco ganha de verdade nas partidas do tracker, que pesa um terço.'), c.r ? h('li', null, `Nas partidas que lemos inteiras, ${plural(c.r[0], 'time usou', 'times usaram')} pelo menos quatro destes cinco e ${c.r[0] === 1 ? 'ganhou' : 'ganharam'} ${dec(c.r[1] / 10, 0)}% das vezes.${c.r[2] ? ` A maior vitória foi contra um time de nível médio ${I(c.r[2])}.` : ''}`) : null)) : null,
       h('section', null, h('h2', null, 'Em cada elo'), h('div.noselos', null, ELOS_G.filter(([k]) => folgaDe(c, k) !== null).map(([k, n]) => { const x = compsDo(k).find((y) => y.c === c); return h('span', null, selo1(x.k), h('b', null, n), h('small', null, `${Math.round(ganhaDe(c, k))}% no mesmo nível`)); }))))));
   d.setAttribute('aria-labelledby', 'tit'); if (!d.open) d.showModal(); d.scrollTop = 0; d.querySelector('.fcomp').scrollTop = 0;
 }
@@ -101,12 +121,17 @@ const fichaGuia = (e, n, z) => ({ e, n, p: 5, s: 0, q: 1.35, i: [22, 22, 22, 22,
 function noSimulador(c) { const n = CM.nivel || SM.nivel || (G.elo === 'geral' ? 2000 : NIVEL_ELO()[G.elo]); $('#dlg').close(); abrirTime('', n, c.t.map((e, i) => fichaGuia(e, n, c.z[i])), { de: 'mao' }); SM.casas = c.c; location.hash = '#time'; }
 
 // ---- Os Pokémons do elo ----
+const POKES_G = new Map();
+function pokesNota(elo) {
+  const ja = POKES_G.get(elo); if (ja?.g === GUIA.guia) return ja.m; const l = Object.entries(GUIA.guia.pokes?.[elo] ?? {}).map(([e, v]) => [Number(e), v]); const r = realDe(elo); const com = l.filter(([e]) => r.has(e)); let f = new Map(l);
+  if (com.length >= 20) { const v = juntaReal(com.map(([, x]) => [x]), com.map(([e]) => r.get(e))); com.forEach(([e], i) => f.set(e, v[i])); } POKES_G.set(elo, { g: GUIA.guia, m: f }); return f;
+}
 function pokesDoElo(nomeElo) {
   const m = GUIA.meta?.[G.elo === 'geral' ? 'diamante' : G.elo === 'topo' ? 'mestre' : G.elo]; const uso = new Map(); if (G.elo === 'geral') { let a = 0; for (const x of Object.values(GUIA.meta ?? {})) { a += x.a; for (const [e, n, v] of x.l) { const y = uso.get(e) ?? [0, 0]; y[0] += n; y[1] += n * v; uso.set(e, y); } } for (const [e, [n, v]] of uso) uso.set(e, [n / a, v / n / 1000]); } else for (const [e, n, v] of m?.l ?? []) uso.set(e, [n / m.a, v / 1000]);
-  const f = GUIA.guia.pokes ?? {}; const l = (G.elo === 'geral' ? Object.keys(f.bronze ?? {}).map((e) => [Number(e), mediaDe(Object.fromEntries(ELOS_G.slice(1, 7).map(([k]) => [k, f[k]?.[e]])))]) : Object.entries(f[G.elo] ?? {}).map(([e, v]) => [Number(e), v])).filter(([, v]) => v !== null && Number.isFinite(v)).sort((a, b) => b[1] - a[1]); const topo = l[0]?.[1] ?? 0;
+  const l = (G.elo === 'geral' ? [...pokesNota('bronze').keys()].map((e) => [e, mediaDe(Object.fromEntries(ELOS_G.slice(1, 7).map(([k]) => [k, pokesNota(k).get(e)])))]) : [...pokesNota(G.elo)]).filter(([, v]) => v !== null && Number.isFinite(v)).sort((a, b) => b[1] - a[1]); const topo = l[0]?.[1] ?? 0;
   const usados = [...uso].sort((a, b) => b[1][0] - a[1][0]).slice(0, 12); const maior = usados[0]?.[1][0] ?? 1; const doPoke = ([e]) => { const u = uso.get(e); return h('button.pk', { type: 'button', onclick: () => abrirPoke(e, uso.get(e), nomeElo), title: `${nomeE(e)}${u ? `: ${dec(100 * u[0], 1)}% dos que entram em campo` : ''}` }, boneco(deE({ e }), 48), h('small', null, nomeE(e)), ESP[e]?.[2] ? h('i.pt', { style: `--cor:${TIPOS[PASSIVAS[ESP[e][2] - 1][2]][1]}`, title: PASSIVAS[ESP[e][2] - 1][1] }) : null); };
   const trio = GUIA.trios?.[G.elo];
-  return [h('p.comoler', null, 'A letra mostra quanto cada um rende no meio de times comuns, com nível, potência e IVs iguais. O quadradinho colorido é a passiva. Toque em um para ver onde ele entra.'), h('div.camadas.pks', null, LETRAS.map(([n, cor], k) => { const x = l.filter(([, v]) => letra(topo - v, 'poke') === k); return x.length ? h('section.camada', { style: `--l:${cor}`, 'aria-label': `Classe ${n}` }, h('h2', null, n), h('div.nap', null, x.map(doPoke))) : null; })),
+  return [h('p.comoler', null, 'A letra junta quanto cada um rende nas lutas simuladas, com nível, potência e IVs iguais, e quanto ele ganha de verdade no tracker. O quadradinho colorido é a passiva. Toque em um para ver onde ele entra.'), h('div.camadas.pks', null, LETRAS.map(([n, cor], k) => { const x = l.filter(([, v]) => letra(topo - v, 'poke') === k); return x.length ? h('section.camada', { style: `--l:${cor}`, 'aria-label': `Classe ${n}` }, h('h2', null, n), h('div.nap', null, x.map(doPoke))) : null; })),
     usados.length ? h('section.usados', null, h('h2', null, `Os mais usados ${G.elo === 'geral' ? 'no Ranqueado' : `no ${nomeElo}`}`), h('p.fraco', null, `Direto do tracker do jogo, lido ${quando((m ?? Object.values(GUIA.meta)[0]).em)}. Quase todos ficam perto de 50% de vitórias porque os dois lados usam os mesmos.`), h('ol', null, usados.map(([e, [u, v]]) => h('li', null, boneco(deE({ e }), 40), h('b', null, nomeE(e)), h('span.barrau', null, h('i', { style: `width:${(100 * u) / maior}%` })), h('span', null, `${dec(100 * u, 1)}% em campo`), h('span', { class: v >= 0.52 ? 'otimo' : v < 0.48 ? 'baixo' : '' }, `ganha ${dec(100 * v, 1)}%`))))) : null,
     trio ? h('section.usados', null, h('h2', null, 'Trios que mais aparecem juntos'), h('ol', null, trio.map(([t, n, v]) => h('li', null, h('span.tr3', null, t.map((e) => boneco(deE({ e }), 40))), h('b', null, juntar(t.map(nomeE))), h('span', null, plural(n, 'time', 'times')), h('span', { class: v >= 530 ? 'otimo' : v < 470 ? 'baixo' : '' }, `ganha ${dec(v / 10, 1)}%`))))) : null];
 }
